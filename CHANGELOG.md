@@ -2,6 +2,13 @@
 
 All notable changes in the local workspace are recorded below.
 
+## [Pre-Deployment Verification, GitHub Sync & Hosting Audit] — 2026-12-13 (`feat/intelligence-hub`)
+
+### Verified & Updated
+- **GitHub Repository Sync (`https://github.com/Nithin10180/Sky-Cast-AI-`):** Uploaded both `main` (verified baseline tree `60e5315`, 216 files) and `feat/intelligence-hub` (complete Intelligence Hub release, 222 files) cleanly via fast-forward chunked commits on top of `87ce3f9`, keeping `.env` ignored/untracked and verifying all 32 files (`14,985,413` bytes, `100` trained estimators + `10` JSON metadata/samples + `manifest.json`) against SHA-256 hashes.
+- **Full Automated & Live Verification:** Re-ran `pip check`, `compileall`, `node --check`, `python -m pytest -ra` (**234 passed, 3 skipped, 0 failed** in `97.33s`), and `$env:SKYCAST_LIVE="1" python -m pytest -m live -ra` (**3 passed, 234 deselected** in `22.88s`), plus a 25-route headless Chromium pre-deploy audit (`0` console errors, `0` failed HTTP `>=400` responses, sound & mute persistence across `/hourly` → `/map` → `/daily`, `1440×900` + `390×844` + `360×800` responsive checks, `179.1 MB` RSS after 20-prediction inference).
+- **Vercel Hobby, Render Free & Supabase Free Compatibility Audit ([`COSTS.md`](COSTS.md), [`README.md`](README.md), [`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md), [`TEST_REPORT.md`](TEST_REPORT.md)):** Measured static `dist/` (`4.94 MB` across 87 files) vs full FastAPI Python runtime + ML bundle (`344.17 MB` packages + `14.29 MiB` `artifacts/` + `4.64 MB` `app/` ≈ `363.1 MB` local uncompressed equivalent), verified read-only serverless SQLite graceful fallback (`database.py`), and documented Render Free as primary host and Supabase Free as required for persistent prediction tracking.
+
 ## [Unreleased / Intelligence Tree Navigation, 12 Dedicated Views & Header Polish] — 2026-12-13 (`feat/intelligence-hub`)
 
 ### Added

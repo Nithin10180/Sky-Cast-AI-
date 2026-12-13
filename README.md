@@ -13,13 +13,14 @@ no API keys, no LLM calls (insights are rule-based).
 
 | Area | Status |
 |---|---|
-| Backend (19 API routes), 13 top-level pages + 12 dedicated Intelligence views (`/intelligence/*`), error handling, caching, rate limiting, tracking, PWA | Implemented and verified in automated tests and live browser runs (all 25 page routes, desktop + mobile) |
-| Offline training pipeline, artifact integrity, live inference | Trained and verified on **real 2-year ERA5 data** (`2024-12-07` to `2026-12-06` UTC, 17,520 rows/city) for all 5 ML cities (100 models, ~14.3 MB in `artifacts/`) |
+| **GitHub repository** | Both `main` (verified baseline `60e5315`, 216 files) and `feat/intelligence-hub` (complete Intelligence Hub release, 222 files) pushed cleanly to [Nithin10180/Sky-Cast-AI-](https://github.com/Nithin10180/Sky-Cast-AI-) with `.env` excluded |
+| Backend (19 API routes), 13 top-level pages + 12 dedicated Intelligence views (`/intelligence/*`), error handling, caching, rate limiting, tracking, PWA | Implemented and verified in automated tests and live browser runs (all 25 page routes, desktop `1440x900` + mobile `390x844` / `360x800`) |
+| Offline training pipeline, artifact integrity, live inference | Trained and verified on **real 2-year ERA5 data** (`2024-12-07` to `2026-12-06` UTC, 17,520 rows/city) for all 5 ML cities (100 estimators across 20 `.joblib` files + 10 JSON metadata/samples + manifest = **14.29 MiB / 14,985,413 bytes** across 32 files in `artifacts/`, all SHA-256 verified) |
 | **ML results on real data** | Generated in [docs/RESULTS.md](docs/RESULTS.md) and 31 charts in `docs/figures/` from the real saved artifacts |
-| Live calls to the real Open-Meteo APIs | Verified (`scripts/live_smoke_test.py` 6/6 PASS, `SKYCAST_LIVE=1` 3/3 PASS, and live inference across all 5 cities) |
-| Local browser verification (Chromium) | Hub (`/intelligence`), 3 expandable sidebar categories, all 12 dedicated `/intelligence/*` views (Adaptive AI chart, Trust horizontal range, Explainable AI, filtered Scoreboard, 9-activity Planner + alternatives, Assistant, Comfort, Packing, Future Replay stage, ERA5 Time Machine stage, Anomaly histogram, Immersive Mode + `#header-fullscreen-btn`), Back/Forward, Export menu, audio continuity, and `390x844` mobile drawer verified with `0` console/HTTP errors |
-| Dockerfile, `render.yaml`, real Render / Supabase / Vercel deployments, live PostgreSQL | Audited (`test_build_static.py`), **not runtime-verified** (Docker CLI 29.7.2 is installed, Docker Desktop daemon not running locally; no remote deployment pushed without user authorization). Steps in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
-| Static Vercel bundle | Tested via `scripts/build_static.py` in pytest (`test_build_static.py`); not deployed to live Vercel |
+| Live calls to the real Open-Meteo APIs | Verified (`SKYCAST_LIVE=1 python -m pytest -m live` **3/3 PASS** in `22.88s`, plus live 20-prediction Bengaluru inference) |
+| Local browser verification (Chromium) | Pre-deploy audit across all 13 top-level pages + `/intelligence` + all 12 dedicated `/intelligence/*` views, 3 expandable sidebar groups, Back/Forward navigation, Export menus, audio enable/continuation/mute persistence (`/hourly` → `/map` → `/daily`), Sunny/Thunderstorm scene preview toggle & restore, and `390x844` / `360x800` responsive layouts passed with `0` console errors and `0` HTTP `>=400` responses |
+| Dockerfile, `render.yaml`, real Render / Supabase / Vercel deployments, live PostgreSQL | Audited (`test_build_static.py` + bundle measurements: `4.94 MB` static `dist/` vs `~363.1 MB` monolithic Python serverless estimate), **not runtime-deployed** (Docker Desktop engine not running locally; live Render/Supabase/Vercel deploy awaits authorization). Steps in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| Static Vercel bundle | Built cleanly via `scripts/build_static.py` (87 files, **4.94 MB**, 25 rendered HTML pages, verified in `test_build_static.py`); not deployed to live Vercel |
 | XGBoost (optional) | Not exercised (`ENABLE_XGBOOST=false` by default) |
 
 ## Real-data model results (summary)
@@ -38,12 +39,12 @@ Full per-city tables, walk-forward CV, and figures live in [docs/RESULTS.md](doc
 
 | Check | Result |
 |---|---|
-| `python -m pytest` (offline fake upstream, `requirements-dev.txt` + `requirements-ml.txt`) | **234 passed, 3 skipped, 0 failed** (3 skips = opt-in `SKYCAST_LIVE=1` live-API tests) |
-| `$env:SKYCAST_LIVE="1"; python -m pytest -m live` | **3 passed, 214 deselected, 0 failed** against real Open-Meteo APIs (prior baseline run) |
-| `python scripts/live_smoke_test.py` | **6/6 PASS** (`health`, `search`, `current`, `forecast`, `air quality`, `map markers`) |
-| `python -m pip check` · `compileall` · `node --check` · ESM check | All passed (0 broken dependencies, 0 JS syntax errors) |
-| Live browser QA across `/`, `/hourly`, `/intelligence`, `/intelligence/*` (`http://127.0.0.1:8000`) | `0` console errors, `0` failed API calls (`199 MB` RSS via `/api/ready`), desktop `1440x900` + mobile `390x844` verified |
-| **Not run** | Docker container build/run (Docker Desktop engine not running), remote Render/Supabase/Vercel deploy, XGBoost |
+| `python -m pytest -ra` (offline fake upstream, `requirements-dev.txt` + `requirements-ml.txt`) | **234 passed, 3 skipped, 0 failed** in `97.33s` (3 skips = opt-in `SKYCAST_LIVE=1` live-API tests) |
+| `$env:SKYCAST_LIVE="1"; python -m pytest -m live -ra` | **3 passed, 234 deselected, 0 failed** in `22.88s` against real Open-Meteo APIs |
+| `python scripts/live_smoke_test.py` | **6/6 PASS** (`health`, `search`, `current`, `forecast`, `air quality`, `map markers`, prior baseline pass) |
+| `python -m pip check` · `compileall` · `node --check` · `artifacts/manifest.json` SHA-256 check | All passed (`0` broken dependencies, `0` JS errors, **100/100** estimators & 10 metadata JSONs SHA-256 verified) |
+| Pre-deploy browser QA across all 13 pages + `/intelligence` + 12 `/intelligence/*` (`http://localhost:8000`) | `0` console errors, `0` HTTP `>=400` responses, desktop `1440x900` + mobile `390x844` / `360x800` verified, resting RSS `56.0–62.1 MB` / active post-ML RSS `179.1 MB` (prior concurrent peak `238.7 MB`) |
+| **Not run** | Docker container build/run (Docker Desktop engine not running), remote Render/Supabase/Vercel live deploy, XGBoost |
 
 
 ## Architecture
@@ -129,8 +130,7 @@ fully throttled, wall time can be up to roughly ten times these figures (an *est
 
 ## Deploy
 
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): Render free web service (`render.yaml`), optional Supabase for persistent
-tracking, optional Vercel frontend. Costs and free limits per service: [COSTS.md](COSTS.md).
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): **Render Free** web service (`render.yaml`, recommended single-service Docker host with `512 MB RAM` and persistent process caches), optional **Supabase Free** (`DATABASE_URL` PostgreSQL — required only if prediction tracking must survive Render restarts/Vercel ephemeral disks), and optional **Vercel Hobby** (`scripts/build_static.py` outputs **4.94 MB** / 87 files static CDN frontend; full Python serverless `app/` + `artifacts/` + `requirements.txt` measures **~363.11 MB** locally against Vercel's 500 MB Python uncompressed limit, faces read-only `/var/task` SQLite restrictions, and competes with Vercel Hobby's **4 Active CPU-hours/month** on cold starts). Costs and free limits per service: [COSTS.md](COSTS.md).
 
 ## API (OpenAPI at `/docs`)
 
