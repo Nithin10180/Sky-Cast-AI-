@@ -208,22 +208,44 @@ def current_payload(bundle: dict, meta: CacheMeta) -> dict:
 def forecast_payload(bundle: dict, meta: CacheMeta, hours: int = 48) -> dict:
     hr, dy = bundle["hourly"], bundle["daily"]
     hi, di = _hour_index(bundle), _today_index(bundle)
+    sun_by_day: dict[str, tuple[str | None, str | None]] = {}
+    if isinstance(dy, dict) and dy.get("time"):
+        dn = len(dy["time"])
+        srs, sss = _get(dy, "sunrise", dn), _get(dy, "sunset", dn)
+        for k, d_str in enumerate(dy["time"]):
+            sun_by_day[d_str] = (srs[k], sss[k])
+
     hourly: list[dict] = []
     if hi is not None:
+        wcodes = _get(hr, "weather_code", len(hr["time"]))
+        wdirs = _get(hr, "wind_direction_10m", len(hr["time"]))
         for i in range(hi, min(hi + hours, len(hr["time"]))):
+            t_iso = hr["time"][i]
+            sr, ss = sun_by_day.get(t_iso[:10], (None, None))
+            t_dt, sr_dt, ss_dt = _parse_dt(t_iso), _parse_dt(sr), _parse_dt(ss)
+            if t_dt and sr_dt and ss_dt:
+                is_day_hr = sr_dt <= t_dt < ss_dt
+            else:
+                hh = int(t_iso[11:13]) if len(t_iso) >= 13 and t_iso[11:13].isdigit() else 12
+                is_day_hr = 6 <= hh < 18
+            code = wcodes[i]
+            weather_info = describe(code, is_day_hr)
             hourly.append({
-                "time": hr["time"][i],
+                "time": t_iso,
                 "temperature_c": hr["temperature_2m"][i],
                 "feels_like_c": hr["apparent_temperature"][i],
                 "humidity_pct": hr["relative_humidity_2m"][i],
                 "precipitation_probability_pct": hr["precipitation_probability"][i],
                 "precipitation_mm": hr["precipitation"][i],
                 "wind_speed_kmh": hr["wind_speed_10m"][i],
+                "wind_direction_deg": wdirs[i],
                 "wind_gusts_kmh": hr["wind_gusts_10m"][i],
                 "pressure_hpa": hr["pressure_msl"][i],
                 "cloud_cover_pct": hr["cloud_cover"][i],
                 "uv_index": hr["uv_index"][i],
-                "weather": describe(hr["weather_code"][i], True),
+                "is_day": is_day_hr,
+                "scene": ui_scene(weather_info["scene"], is_day_hr, t_dt, sr_dt, ss_dt),
+                "weather": weather_info,
             })
     daily: list[dict] = []
     if di is not None:
@@ -439,7 +461,58 @@ async def gather_safe(*aws):
     return await asyncio.gather(*aws, return_exceptions=True)
 
 
+def historical_hourly(df: pd.DataFrame, lon: float) -> list[dict]:
+    """Convert a short UTC ERA5 DataFrame into hourly replay frames with scene inference."""
+    if df.empty:
+        return []
+    lon_offset_h = round(float(lon) / 15.0)
+    out: list[dict] = []
+    for ts, row in df.iterrows():
+        temp = None if pd.isna(row.get("temperature_2m")) else round(float(row["temperature_2m"]), 2)
+        hum = None if pd.isna(row.get("relative_humidity_2m")) else round(float(row["relative_humidity_2m"]), 1)
+        precip = 0.0 if pd.isna(row.get("precipitation")) else round(float(row["precipitation"]), 2)
+        wind = None if pd.isna(row.get("wind_speed_10m")) else round(float(row["wind_speed_10m"]), 1)
+        pres = None if pd.isna(row.get("pressure_msl")) else round(float(row["pressure_msl"]), 1)
+        cloud = None if pd.isna(row.get("cloud_cover")) else round(float(row["cloud_cover"]), 0)
+
+        local_approx = ts + timedelta(hours=lon_offset_h)
+        hh = local_approx.hour
+        is_day = 6 <= hh < 18
+        if precip >= 5.0:
+            scene, desc = "heavy-rain", "Heavy rain (ERA5)"
+        elif precip >= 0.7:
+            scene, desc = ("snow", "Snowfall (ERA5)") if (temp is not None and temp <= 1.5) else ("rain", "Rain (ERA5)")
+        elif precip > 0.08:
+            scene, desc = ("snow", "Light snow (ERA5)") if (temp is not None and temp <= 1.5) else ("drizzle", "Light rain / drizzle (ERA5)")
+        elif cloud is not None and cloud >= 82:
+            scene, desc = "cloudy", "Overcast (ERA5)"
+        elif cloud is not None and cloud >= 35:
+            scene, desc = ("partly-cloudy" if is_day else "partly-cloudy-night"), "Partly cloudy (ERA5)"
+        elif hh == 6:
+            scene, desc = "sunrise", "Early morning (ERA5)"
+        elif hh == 17:
+            scene, desc = "sunset", "Late afternoon (ERA5)"
+        else:
+            scene, desc = ("sunny" if is_day else "clear-night"), ("Mostly clear (ERA5)" if is_day else "Clear night (ERA5)")
+
+        out.append({
+            "time_utc": ts.strftime("%Y-%m-%dT%H:%MZ"),
+            "approx_local_time": local_approx.strftime("%Y-%m-%d %H:%M"),
+            "temperature_c": temp,
+            "humidity_pct": hum,
+            "precipitation_mm": precip,
+            "wind_speed_kmh": wind,
+            "pressure_hpa": pres,
+            "cloud_cover_pct": cloud,
+            "is_day": is_day,
+            "scene": scene,
+            "description": desc,
+        })
+    return out
+
+
 __all__ = [
-    "get_bundle", "current_payload", "forecast_payload", "get_snapshots", "get_historical", "validate_date_range",
-    "hourly_to_frame", "get_ml_history", "frame_to_csv", "recent_humidity_mean", "round_or_none", "cache", "reset_cache",
+    "get_bundle", "current_payload", "forecast_payload", "get_snapshots", "get_historical", "historical_hourly",
+    "validate_date_range", "hourly_to_frame", "get_ml_history", "frame_to_csv", "recent_humidity_mean",
+    "round_or_none", "cache", "reset_cache",
 ]

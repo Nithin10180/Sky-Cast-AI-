@@ -152,7 +152,7 @@ export const motionAllowed = () => state.motion !== "off" && state.weatherFx.ena
 export function applyMotion() { if (state.motion === "off") document.documentElement.setAttribute("data-motion", "off"); else document.documentElement.removeAttribute("data-motion"); }
 
 export function clearAllData() {
-  for (const k of ["units", "theme", "motion", "autorefresh", "favourites", "history", "location", "sidebar", "asked", "weatherfx"]) ls.del("skycast." + k);
+  for (const k of ["units", "theme", "motion", "autorefresh", "favourites", "history", "location", "sidebar", "asked", "weatherfx", "comfort", "intel_nav"]) ls.del("skycast." + k);
   ss.del("skycast.geo"); ss.del("skycast.scene"); ss.del("skycast.preview");
   Object.assign(state, { units: { ...DEFAULT_UNITS }, theme: "dark", motion: "system", autoRefresh: true, favourites: [], history: [], location: null, weatherFx: { ...DEFAULT_WEATHER_FX }, previewScene: null });
   applyTheme(); applyMotion();

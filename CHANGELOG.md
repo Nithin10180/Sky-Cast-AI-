@@ -2,6 +2,53 @@
 
 All notable changes in the local workspace are recorded below.
 
+## [Pre-Deployment Verification, GitHub Sync & Hosting Audit] — 2026-12-13 (`feat/intelligence-hub`)
+
+### Verified & Updated
+- **GitHub Repository Sync (`https://github.com/Nithin10180/Sky-Cast-AI-`):** Uploaded both `main` (verified baseline tree `60e5315`, 216 files) and `feat/intelligence-hub` (complete Intelligence Hub release, 222 files) cleanly via fast-forward chunked commits on top of `87ce3f9`, keeping `.env` ignored/untracked and verifying all 32 files (`14,985,413` bytes, `100` trained estimators + `10` JSON metadata/samples + `manifest.json`) against SHA-256 hashes.
+- **Full Automated & Live Verification:** Re-ran `pip check`, `compileall`, `node --check`, `python -m pytest -ra` (**234 passed, 3 skipped, 0 failed** in `97.33s`), and `$env:SKYCAST_LIVE="1" python -m pytest -m live -ra` (**3 passed, 234 deselected** in `22.88s`), plus a 25-route headless Chromium pre-deploy audit (`0` console errors, `0` failed HTTP `>=400` responses, sound & mute persistence across `/hourly` → `/map` → `/daily`, `1440×900` + `390×844` + `360×800` responsive checks, `179.1 MB` RSS after 20-prediction inference).
+- **Vercel Hobby, Render Free & Supabase Free Compatibility Audit ([`COSTS.md`](COSTS.md), [`README.md`](README.md), [`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md), [`TEST_REPORT.md`](TEST_REPORT.md)):** Measured static `dist/` (`4.94 MB` across 87 files) vs full FastAPI Python runtime + ML bundle (`344.17 MB` packages + `14.29 MiB` `artifacts/` + `4.64 MB` `app/` ≈ `363.1 MB` local uncompressed equivalent), verified read-only serverless SQLite graceful fallback (`database.py`), and documented Render Free as primary host and Supabase Free as required for persistent prediction tracking.
+
+## [Unreleased / Intelligence Tree Navigation, 12 Dedicated Views & Header Polish] — 2026-12-13 (`feat/intelligence-hub`)
+
+### Added
+- **Expandable Sidebar Categories & 12 Dedicated Intelligence Routes ([`app/main.py`](app/main.py), [`app/templates/base.html`](app/templates/base.html), [`app/templates/intelligence.html`](app/templates/intelligence.html), [`scripts/build_static.py`](scripts/build_static.py)):**
+  - Kept `SkyCast Intelligence` as one primary navigation parent with 3 expandable/collapsible nested groups persisted in `localStorage["skycast.intel_nav"]` (**Predict & Understand**, **Plan Your Day**, **Explore Weather**).
+  - Converted the single-panel workspace into a focused Discovery Hub (`/intelligence` with category filter tabs: `Overview`, `Predict & Understand`, `Plan Your Day`, `Explore Weather` and no long panel below the grid) plus 12 dedicated routes (`/intelligence/adaptive-ai`, `/trust`, `/explainable-ai`, `/scoreboard`, `/planner`, `/assistant`, `/comfort`, `/packing`, `/future-replay`, `/time-machine`, `/anomalies`, `/immersive`) supporting direct links, reload, Back/Forward `popstate` navigation, breadcrumbs, `Back to Intelligence Hub`, and source/limitation footers.
+- **Top Header Polish, Shared Immersive Mode & Export Menus ([`app/templates/base.html`](app/templates/base.html), [`app/static/js/core/shell.js`](app/static/js/core/shell.js), [`app/static/css/app.css`](app/static/css/app.css)):**
+  - Moved `#immersive-stage` into `base.html` and added a compact topbar `#header-fullscreen-btn` shortcut with clear tooltips across topbar controls so fullscreen sky view works from every page while merging `state.location` with API timezone offsets.
+  - Replaced separate CSV/Print buttons on `/intelligence*` with compact `Export` dropdown menus (`Download CSV Report`, `Print Summary`) tailored per active view.
+- **Targeted Dedicated View Enhancements ([`app/static/js/pages/intelligence.js`](app/static/js/pages/intelligence.js), [`app/static/js/core/intelligence_rules.js`](app/static/js/core/intelligence_rules.js)):**
+  - **Adaptive AI:** Added `+1h`–`+24h` segmented controls, Persistence baseline comparison, interactive Chart.js bar chart with metric switcher (`Validation MAE`, `Test MAE`, `Test RMSE`, `Skill %`), issue/target timestamps, `n_val`, and `"ML vs Provider Difference"` label.
+  - **SkyCast Trust:** Added horizontal Chart.js 80% temperature interval bar visualization across horizons alongside historical test coverage, calibration sample count, test period dates, and MAE/RMSE/R².
+  - **Explainable AI:** Added expandable user-friendly & technical methodology sections contrasting global feature importance with live issuance context.
+  - **Forecast Scoreboard:** Added city/model/horizon filters, `MSE` column, evaluation period, honest pending/insufficient tracking counts, and removed false verified badges on pending sets.
+  - **Activity Planner:** Upgraded `scoreActivities()` with alternative windows, selectable duration (`Default / 1h / 2h / 3h`), spotlight panel, and next-24h hourly suitability strip.
+  - **Future Replay, Time Machine & Anomalies:** Added large `.replay-hero-stage` preview stage cards and ERA5 hourly temperature distribution histogram (`#intel-anom-chart`).
+  - Added lazy-loaded API fetching on non-ML views and built all 25 static HTML pages in `scripts/build_static.py`.
+
+### Fixed
+- Fixed template-literal backtick syntax error (`<code>hour_sin</code>` / `<code>hour_cos</code>` / `<code>temp_lag_*</code>`) in Explainable AI explanations and fixed `placeLabel` merging in `syncImmersiveOverlayData()`.
+
+## [Unreleased / SkyCast Intelligence Hub & PWA] — 2026-12-13 (`feat/intelligence-hub`)
+
+### Added
+- **SkyCast Intelligence Hub ([`app/templates/intelligence.html`](app/templates/intelligence.html), [`app/static/js/pages/intelligence.js`](app/static/js/pages/intelligence.js), [`app/static/js/core/intelligence_rules.js`](app/static/js/core/intelligence_rules.js)):**
+  - Added prominent sidebar entry (`SkyCast Intelligence` with `brain-circuit` icon in [`base.html`](app/templates/base.html)) and compact Overview discovery shortcut (`"Go beyond the forecast."` -> `Explore Intelligence` in [`index.html`](app/templates/index.html)) routed at `/intelligence` ([`app/main.py`](app/main.py)).
+  - Added verified hero platform metrics read dynamically from `/api/models/metrics` `summary` (`100` trained models, `5` ML cities, `87,600` ERA5 records, `5` horizons `1/3/6/12/24h`), showing `Unavailable` when un-trained.
+  - Implemented all 12 capabilities organized across **Predict and Understand** (Adaptive AI, SkyCast Trust, Explainable AI chart, Forecast Scoreboard), **Plan Your Day** (9-activity Planner, deterministic Weather Assistant, Personal Comfort Score persisted in `localStorage["skycast.comfort"]`, Smart Packing Assistant), and **Explore the Weather** (168h Future Weather Replay, ERA5 UTC Weather Time Machine, Weather Anomaly Detection, and full-viewport Immersive Weather Mode).
+  - Added client-side CSV download and print summary stylesheet rules (`@media print` in [`app.css`](app/static/css/app.css)).
+- **Backend Extensions (Zero Extra API Routes; Preserves 19 OpenAPI Paths):**
+  - Enriched `forecast_payload` (`hours <= 168`) hourly frames with `wind_direction_deg`, `is_day`, and `scene` (`ui_scene` with parsed datetimes and weather scene string) in [`app/services/weather_service.py`](app/services/weather_service.py).
+  - Added `include_hourly=true` (validating `<= 14` days prior to upstream fetch) to `GET /api/weather/historical` returning ERA5 UTC replay frames via `historical_hourly()` ([`app/routers/weather.py`](app/routers/weather.py)).
+  - Exposed `val_mae`, `n_val`, and `summary` counts in `GET /api/models/metrics` ([`app/routers/prediction.py`](app/routers/prediction.py)).
+- **Optional Installable PWA & Offline Fallback ([`app/static/manifest.webmanifest`](app/static/manifest.webmanifest), [`app/static/sw.js`](app/static/sw.js)):**
+  - Served `/sw.js` at root origin and copied into static `dist/` (`scripts/build_static.py`) with network-first caching of shell assets and read-only weather responses (explicitly labeling offline fallbacks with `meta.stale = true` and `X-SkyCast-Offline-Cache: 1`, never caching `/api/location/reverse` or `/api/predict`).
+
+### Fixed
+- Eliminated ES sub-module cache staleness on local updates via dev `no-store, must-revalidate` + one-time per-hash `Clear-Site-Data: "cache"` (`app/main.py`), `skycast-shell-v2` cache cleanup in `sw.js`, and `updateViaCache: "none"` registration (`shell.js`).
+- Removed `@view-transition { navigation: auto; }` from `app/static/css/app.css` to eliminate navigation `AbortError` console noise, hid off-screen mobile `.sidebar` when closed (`visibility: hidden`), prevented `.stat-pill` overflow, portaled `#immersive-stage` onto `document.body` so `position: fixed` spans `(0, 0, 100vw, 100vh)`, and fixed nested `appCtx.current.current` field lookups.
+
 ## [Unreleased / Local Atmospheric & Audio Upgrade] — 2026-12-13
 
 ### Added

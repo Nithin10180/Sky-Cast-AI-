@@ -66,18 +66,27 @@ async def metrics(city: str | None = Query(None, max_length=41), include_samples
     available = reg.available_cities()
     if city is None:
         rows = []
+        city_rows_total = 0
+        horizons_seen: set[int] = set()
         for slug in available:
             meta = reg.metadata(slug)
             if not meta:
                 continue
+            city_rows_total += int((meta.get("data") or {}).get("rows") or 0)
             for model, mm in meta["models"].items():
                 for h, hm in mm["horizons"].items():
+                    h_int = int(h)
+                    horizons_seen.add(h_int)
                     t = hm["metrics"]["test"]
-                    rows.append({"city": slug, "model": model, "model_label": MODEL_LABELS[model], "horizon_h": int(h),
-                                 "mae": t["mae"], "rmse": t["rmse"], "mse": t["mse"], "r2": t["r2"], "n_test": t["n"],
+                    v = hm["metrics"].get("validation") or {}
+                    rows.append({"city": slug, "model": model, "model_label": MODEL_LABELS[model], "horizon_h": h_int,
+                                 "val_mae": v.get("mae"), "mae": t["mae"], "rmse": t["rmse"], "mse": t["mse"], "r2": t["r2"],
+                                 "n_test": t["n"], "n_val": v.get("n"),
                                  "persistence_mae": meta["baselines"][h]["persistence"]["mae"],
                                  "skill_vs_persistence_pct": hm["skill_vs_persistence_mae_pct"]})
         return {"trained": bool(rows), "rows": rows, "model_versions": {k: v["model_version"] for k, v in available.items()},
+                "summary": {"trained_models_count": len(rows), "supported_cities_count": len(available) if rows else 0,
+                            "historical_training_records": city_rows_total, "horizons": sorted(horizons_seen)},
                 "message": None if rows else "ML model not trained. Run scripts/train_models.py locally and ship artifacts/."}
     cities = get_cities()
     if city not in cities:

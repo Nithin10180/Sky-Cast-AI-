@@ -9,7 +9,7 @@ from fastapi.responses import Response
 
 from ..cities import get_cities
 from ..deps import coords, rate_limited
-from ..errors import AppError
+from ..errors import AppError, BadRequestError
 from ..schemas import ErrorResponse
 from ..services import air_quality_service as aq
 from ..services import analytics_service as an
@@ -29,7 +29,7 @@ async def current(c: tuple[float, float] = Depends(coords), refresh: bool = Quer
 
 
 @router.get("/weather/forecast", summary="External provider forecast: hourly and daily (NOT the ML model)")
-async def forecast(c: tuple[float, float] = Depends(coords), hours: int = Query(48, ge=1, le=96), refresh: bool = False) -> dict:
+async def forecast(c: tuple[float, float] = Depends(coords), hours: int = Query(48, ge=1, le=168), refresh: bool = False) -> dict:
     bundle, meta = await ws.get_bundle(*c, refresh=refresh)
     return ws.forecast_payload(bundle, meta, hours=hours)
 
@@ -37,7 +37,10 @@ async def forecast(c: tuple[float, float] = Depends(coords), hours: int = Query(
 @router.get("/weather/historical", summary="Historical ERA5 reanalysis analytics (JSON) or raw hourly CSV",
             responses={400: {"model": ErrorResponse}})
 async def historical(c: tuple[float, float] = Depends(coords), start: date = Query(...), end: date = Query(...),
-                     format: str = Query("json", pattern="^(json|csv)$")):
+                     format: str = Query("json", pattern="^(json|csv)$"),
+                     include_hourly: bool = Query(False, description="Include hourly ERA5 replay frames (<= 14-day ranges only)")):
+    if include_hourly and (end - start).days + 1 > 14:
+        raise BadRequestError("Hourly historical replay is limited to 14 days per request.", code="invalid_date_range")
     df, meta = await ws.get_historical(c[0], c[1], start, end)
     if format == "csv":
         body = ws.frame_to_csv(df)
@@ -46,6 +49,8 @@ async def historical(c: tuple[float, float] = Depends(coords), start: date = Que
             "Content-Disposition": f'attachment; filename="{name}"',
             "X-Data-Note": "ERA5 reanalysis via Open-Meteo (not station observations); timestamps are UTC"})
     result = an.analyse(df)
+    if include_hourly:
+        result["hourly"] = ws.historical_hourly(df, c[1])
     result["range"] = {"start": start.isoformat(), "end": end.isoformat()}
     result["meta"] = {"source": "Open-Meteo Historical Weather API (ERA5 reanalysis)",
                       "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)", "timestamps": "UTC",

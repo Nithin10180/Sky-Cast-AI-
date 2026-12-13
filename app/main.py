@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -33,10 +33,27 @@ log = logging.getLogger("skycast")
 # (url path, template, nav key). The sidebar in base.html lists these in the same order.
 PAGES = [
     ("/", "index.html", "overview"), ("/hourly", "hourly.html", "hourly"), ("/daily", "daily.html", "daily"),
+    ("/intelligence", "intelligence.html", "intelligence"),
     ("/lab", "prediction.html", "lab"), ("/map", "map.html", "map"), ("/analytics", "analytics.html", "analytics"),
     ("/performance", "performance.html", "performance"), ("/accuracy", "accuracy.html", "accuracy"),
     ("/air-quality", "air.html", "air"), ("/compare", "compare.html", "compare"), ("/about", "about.html", "about"),
     ("/settings", "settings.html", "settings"),
+]
+
+# Dedicated SkyCast Intelligence views routed to the shared template (no duplicate API paths).
+INTELLIGENCE_ROUTES = [
+    ("/intelligence/adaptive-ai", "adaptive-ai", "SkyCast Adaptive AI", "Predict & Understand"),
+    ("/intelligence/trust", "trust", "SkyCast Trust", "Predict & Understand"),
+    ("/intelligence/explainable-ai", "explainable-ai", "Explainable AI", "Predict & Understand"),
+    ("/intelligence/scoreboard", "scoreboard", "Forecast Scoreboard", "Predict & Understand"),
+    ("/intelligence/planner", "planner", "Activity Planner", "Plan Your Day"),
+    ("/intelligence/assistant", "assistant", "Weather Assistant", "Plan Your Day"),
+    ("/intelligence/comfort", "comfort", "Personal Comfort Score", "Plan Your Day"),
+    ("/intelligence/packing", "packing", "Smart Packing Assistant", "Plan Your Day"),
+    ("/intelligence/future-replay", "future-replay", "Future Weather Replay", "Explore Weather"),
+    ("/intelligence/time-machine", "time-machine", "Weather Time Machine", "Explore Weather"),
+    ("/intelligence/anomalies", "anomalies", "Weather Anomaly Detection", "Explore Weather"),
+    ("/intelligence/immersive", "immersive", "Immersive Weather Mode", "Explore Weather"),
 ]
 
 
@@ -88,6 +105,9 @@ def create_app() -> FastAPI:
         app.add_middleware(CORSMiddleware, allow_origins=s.cors_origin_list, allow_methods=["GET", "POST"],
                            allow_headers=["Content-Type", "X-Reconcile-Token"], max_age=600)
 
+    asset_v = _static_hash()
+    page_paths = {p[0] for p in PAGES} | {r[0] for r in INTELLIGENCE_ROUTES}
+
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         resp = await call_next(request)
@@ -102,7 +122,11 @@ def create_app() -> FastAPI:
         if request.url.path.startswith("/api/"):
             h.setdefault("Cache-Control", "no-store")
         elif request.url.path.startswith("/static/"):
-            h.setdefault("Cache-Control", "public, max-age=86400" if s.is_production else "no-cache")
+            h.setdefault("Cache-Control", "public, no-cache" if s.is_production else "no-store, must-revalidate")
+        elif not s.is_production and request.url.path in page_paths and request.cookies.get("skycast_asset_v") != asset_v:
+            # Ensure local dev browsers drop any stale cached ES sub-modules once per asset hash.
+            h.setdefault("Clear-Site-Data", '"cache"')
+            resp.set_cookie("skycast_asset_v", asset_v, max_age=86400, httponly=True, samesite="lax")
         return resp
 
     _register_errors(app)
@@ -112,16 +136,30 @@ def create_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
     templates = Jinja2Templates(directory=APP_DIR / "templates")
 
-    asset_v = _static_hash()
-
-    def make_page(template: str, key: str):
+    def make_page(template: str, key: str, extra: dict | None = None):
         async def page(request: Request):
-            return templates.TemplateResponse(request, template, {"active": key, "version": __version__,
-                                                                   "asset_v": asset_v, "github_url": s.github_url, "pages": PAGES})
+            ctx = {"active": key, "version": __version__, "asset_v": asset_v, "github_url": s.github_url, "pages": PAGES,
+                   "intel_view": "hub", "intel_title": "SkyCast Intelligence", "intel_category": None}
+            if extra:
+                ctx.update(extra)
+            return templates.TemplateResponse(request, template, ctx)
         return page
 
     for path, template, key in PAGES:
         app.add_api_route(path, make_page(template, key), methods=["GET"], include_in_schema=False)
+
+    for path, view, title, cat in INTELLIGENCE_ROUTES:
+        app.add_api_route(
+            path,
+            make_page("intelligence.html", "intelligence", {"intel_view": view, "intel_title": title, "intel_category": cat}),
+            methods=["GET"],
+            include_in_schema=False,
+        )
+
+    @app.get("/sw.js", include_in_schema=False)
+    async def service_worker():
+        return FileResponse(APP_DIR / "static" / "sw.js", media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
     return app
 
 

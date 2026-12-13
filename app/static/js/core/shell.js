@@ -5,7 +5,7 @@
 import { api, isAbort } from "./api.js";
 import { DEFAULT_LOCATION, applyMotion, applyTheme, isFavourite, loadStoredLocation, on, placeLabel, resolvedTheme,
   setLocation, setPreviewScene, setTheme, setUnits, setWeatherFx, state, storage, toggleFavourite } from "./store.js";
-import { fmtClock, localNowIso, timeAgo } from "./format.js";
+import { fmtClock, fmtTempUnit, localNowIso, timeAgo } from "./format.js";
 import { $, $$, icons, setBusy, toast } from "./ui.js";
 import { attachSearch } from "./search.js";
 import { GEO_MESSAGES, GeoError, detectLocation, permissionState } from "./geolocate.js";
@@ -16,6 +16,9 @@ const REFRESH_MS = 10 * 60 * 1000;
 
 export async function boot(load, { needsLocation = true, providesScene = false } = {}) {
   applyTheme(); applyMotion(); initBackground(); icons();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
+  }
   setupNavigation();
   const els = {
     name: $("#loc-name"), time: $("#loc-time"), tz: $("#loc-tz"),
@@ -47,6 +50,7 @@ export async function boot(load, { needsLocation = true, providesScene = false }
 
   onLightning(() => triggerThunder());
   setupAudioControls();
+  setupImmersiveOverlay();
   if (els.previewExit) {
     els.previewExit.addEventListener("click", () => {
       setPreviewScene(null);
@@ -99,9 +103,10 @@ export async function boot(load, { needsLocation = true, providesScene = false }
       if (location) { place.offset = location.utc_offset_seconds ?? place.offset; place.timezone = location.timezone || place.timezone; els.tz.textContent = place.timezone ? place.timezone.replace(/_/g, " ") : ""; paintClock(); }
       if (meta && meta.fetched_at) { place.fetchedAt = meta.fetched_at; place.stale = !!meta.stale; paintFresh(); }
       if (scene) {
-        liveAtmosphere = { scene, weather: weather || {} };
+        liveAtmosphere = { scene, weather: weather || {}, location: location || state.location };
         storage.ss.set("skycast.scene", liveAtmosphere);
         applyAtmosphere();
+        syncImmersiveOverlayData();
       }
     },
   };
@@ -127,9 +132,10 @@ export async function boot(load, { needsLocation = true, providesScene = false }
       const d = await api("/api/weather/current", { params: { lat: loc.lat, lon: loc.lon }, signal });
       if (mine !== seq) return;
       if (d?.scene) {
-        liveAtmosphere = { scene: d.scene, weather: d.current || {} };
+        liveAtmosphere = { scene: d.scene, weather: d.current || {}, location: d.location || loc };
         storage.ss.set("skycast.scene", liveAtmosphere);
         applyAtmosphere();
+        syncImmersiveOverlayData();
       }
     } catch { /* the scene is cosmetic */ }
   }
@@ -217,6 +223,7 @@ function setupNavigation() {
   $("#drawer-scrim")?.addEventListener("click", closeNav);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeNav(); });
   $$(".nav a").forEach((a) => a.addEventListener("click", closeNav));
+  setupIntelTree();
   const collapse = $("#collapse-btn");
   const paint = () => {
     const c = html.getAttribute("data-sidebar") === "collapsed";
@@ -355,4 +362,100 @@ function setupAudioControls() {
   on("weatherfx", () => { origPaint(); syncExtra(); });
   origPaint();
   syncExtra();
+}
+
+function setupIntelTree() {
+  const tree = $("#intel-tree");
+  if (!tree) return;
+  const saved = storage.ls.get("skycast.intel_nav", {});
+  const groups = $$(".intel-tree-group[data-intel-group]", tree);
+  const saveState = () => {
+    const out = {};
+    groups.forEach((g) => { out[g.dataset.intelGroup] = g.getAttribute("data-open") === "true"; });
+    storage.ls.set("skycast.intel_nav", out);
+  };
+  groups.forEach((g) => {
+    const key = g.dataset.intelGroup;
+    const btn = g.querySelector(".intel-tree-toggle");
+    const hasCurrent = !!g.querySelector('[aria-current="page"]');
+    const open = hasCurrent || (typeof saved[key] === "boolean" ? saved[key] : g.getAttribute("data-open") === "true");
+    g.setAttribute("data-open", String(open));
+    btn?.setAttribute("aria-expanded", String(open));
+    btn?.addEventListener("click", () => {
+      const next = g.getAttribute("data-open") !== "true";
+      g.setAttribute("data-open", String(next));
+      btn.setAttribute("aria-expanded", String(next));
+      saveState();
+    });
+  });
+}
+
+let immTimer = null;
+export function syncImmersiveOverlayData() {
+  const stage = $("#immersive-stage");
+  if (!stage || stage.hidden) return;
+  const cached = storage.ss.get("skycast.scene", null);
+  const w = cached?.weather || {};
+  const loc = { ...(state.location || {}), ...(cached?.location || {}) };
+  const pEl = $("#imm-place");
+  const tEl = $("#imm-temp");
+  const cEl = $("#imm-cond");
+  const tmEl = $("#imm-time");
+  if (pEl) pEl.textContent = loc.name ? placeLabel(loc) : (state.location ? placeLabel(state.location) : "Selected location");
+  if (tEl) tEl.textContent = typeof w.temperature_c === "number" ? fmtTempUnit(w.temperature_c, 0) : "—";
+  if (cEl) cEl.textContent = w.weather?.description || (state.previewScene?.scene ? `Preview: ${state.previewScene.scene.replace(/-/g, " ")}` : "Live atmosphere");
+  if (tmEl) tmEl.textContent = `Local time ${fmtClock(localNowIso(loc.utc_offset_seconds ?? 0))}`;
+  syncImmersiveSoundBtn();
+}
+
+function syncImmersiveSoundBtn() {
+  const btn = $("#imm-sound-btn");
+  if (!btn) return;
+  const st = getAudioStatus();
+  const audible = st.enabled && !st.muted && st.volume > 0;
+  btn.innerHTML = `<i data-lucide="${audible ? "volume-2" : "volume-x"}" class="icon"></i>`;
+  icons(btn);
+  btn.setAttribute("aria-label", audible ? "Mute weather sound" : "Enable weather sound");
+}
+
+export function openImmersiveOverlay() {
+  const stage = $("#immersive-stage");
+  if (!stage) return;
+  if (stage.parentElement !== document.body) document.body.appendChild(stage);
+  stage.hidden = false;
+  document.body.classList.add("immersive-open");
+  syncImmersiveOverlayData();
+  if (!immTimer) immTimer = setInterval(syncImmersiveOverlayData, 15000);
+  $("#imm-exit-btn")?.focus();
+}
+
+export function closeImmersiveOverlay() {
+  const stage = $("#immersive-stage");
+  if (!stage || stage.hidden) return;
+  stage.hidden = true;
+  document.body.classList.remove("immersive-open");
+  if (immTimer) { clearInterval(immTimer); immTimer = null; }
+}
+
+function setupImmersiveOverlay() {
+  $("#header-fullscreen-btn")?.addEventListener("click", openImmersiveOverlay);
+  $("#imm-exit-btn")?.addEventListener("click", closeImmersiveOverlay);
+  $("#imm-sound-btn")?.addEventListener("click", async () => {
+    const st = getAudioStatus();
+    if (!st.enabled) {
+      await unlockAudio();
+      setAudioOptions({ enabled: true, muted: false }, { fromUser: true });
+      setWeatherFx({ soundEnabled: true, soundMuted: false });
+    } else {
+      const nextMuted = !st.muted;
+      setAudioOptions({ muted: nextMuted }, { fromUser: !nextMuted });
+      setWeatherFx({ soundMuted: nextMuted });
+    }
+    syncImmersiveSoundBtn();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeImmersiveOverlay();
+  });
+  on("units", syncImmersiveOverlayData);
+  onAudioStatus(syncImmersiveSoundBtn);
 }
