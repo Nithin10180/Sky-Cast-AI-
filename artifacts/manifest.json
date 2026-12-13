@@ -1,0 +1,61 @@
+{
+ "schema_version": 1,
+ "cities": {
+  "bengaluru": {
+   "model_version": "v1-20261213-053948",
+   "files": {
+    "linear_regression.joblib": "bab672040a5d6f642236febc48f564521d65bd539daf3a6d4bf19d7ddb7b37c5",
+    "decision_tree.joblib": "51b50e423367f1dcd2d6556478ede9f76f7cfa9e26e235c0701bc51b9e331734",
+    "random_forest.joblib": "9d37cbbf2598bdb606ff6944bf8a7fb18c15d52451e188c5b25ea69ac042c848",
+    "gradient_boosting.joblib": "a19f2ea4e1cd81850f429ef629e7c5a0381ec61fb6e78974ebcbf2daebc19ed5",
+    "metadata.json": "62354f99eea64673844d146e8b3b0940b69bee0265b67f57ee46d0b2fd7a2a53",
+    "samples.json": "4489e54d776f0dbb2943990938069109db7243ad87e3eb22b62b7850ebaa64d4"
+   }
+  },
+  "hyderabad": {
+   "model_version": "v1-20261213-054152",
+   "files": {
+    "linear_regression.joblib": "28215de51ef910aabb6278ba1b4a83d54eface2dcff07af45a1bbc20647c32ad",
+    "decision_tree.joblib": "e87e635d01ac42ae641e08cd55da8f56de254eeab5981f0fd9be18be3666758f",
+    "random_forest.joblib": "f635d79095cab20c5e0f30dc88de6e903121c053a27f8ff803e263bbb02d4043",
+    "gradient_boosting.joblib": "cb41c8e70a19e0401a0abac0c48b91f67c10f154b1134f5d0e1a1c47f948c1f1",
+    "metadata.json": "733fb1f8d270435f47eefafdb1c40af7f45d5568f70e5d14fe8f500bb816f96e",
+    "samples.json": "ae7be0902c957ecb89cf06bbf69f4dd38be58692e478bd625edd31c9b7ebda84"
+   }
+  },
+  "mumbai": {
+   "model_version": "v1-20261213-054413",
+   "files": {
+    "linear_regression.joblib": "d5cb59f308bf41dd7122a18ee928bc44684a4229074af726324e6ee204996380",
+    "decision_tree.joblib": "3b6b8437c5aa8850c590935fa4307c73e6dcbf87bf02f546b28b68abc33d4385",
+    "random_forest.joblib": "953113b04903213ab6b65f7c36a5f3f8423c6bcc655c806d8b19b5986eef8ef8",
+    "gradient_boosting.joblib": "4fd3b9217afe59ff8562400ffa52b8ac536117778996e7778704906c71fb7213",
+    "metadata.json": "713b72d858913cee3c5eb1b489ae4bdf747670a45e1388195d418a722d8d6f8c",
+    "samples.json": "b9779cd243616deae1510c1812c2444ea9b094a0e92339efda6f54a5b5134b6e"
+   }
+  },
+  "kurnool": {
+   "model_version": "v1-20261213-054641",
+   "files": {
+    "linear_regression.joblib": "d201b0b1dbc36311412a1bf7168a4688b0e6dd3b69e7e0e418cab00b29e2e07a",
+    "decision_tree.joblib": "903c01ac2857a81a481ca2395e6ba39d364380d9d01a561d1260791f9bf69656",
+    "random_forest.joblib": "300d6d0560614f3a7b877a66031c92003c31cf23d55f8706f51ea060ed530a4f",
+    "gradient_boosting.joblib": "7d6678fb49ed5a133fd960d264301a13820e96f2e17bc97d2ac0ee330aebbe30",
+    "metadata.json": "a2c60e338fabfca1efa6a9e1459ec499d826a7537fff274bf8f483f1f047d56c",
+    "samples.json": "628c5dab42a4d9bae643cadf4dd5cb00e877d87a48e933cfc015386cfca4a302"
+   }
+  },
+  "vijayawada": {
+   "model_version": "v1-20261213-055035",
+   "files": {
+    "linear_regression.joblib": "1511bed2f7b1d5b8aedac5351f0c51652bb066df8f6c2997db0f9b93fba9fa8f",
+    "decision_tree.joblib": "e7749c0b55654da278ab6c17b9f2c12a3af1044bbc2c27d476682b8c3f96d4d3",
+    "random_forest.joblib": "eab9d1f0591e970a68d55fc5708b40351fd2e7407a3b84b67cbebca6c6387ea4",
+    "gradient_boosting.joblib": "14a6335c5bc9ecee58977459ef1cb400684c8f4d5c59b1b3ea7b6e20adfe5688",
+    "metadata.json": "3767ca0f96956479c85a360ac83c7b4882b69afc4632fbeb9dc120c0a38c4da6",
+    "samples.json": "87100003349a95cc9e857b079614b7ef3accc2b86bdc05c1aedbd2ccca5b0baf"
+   }
+  }
+ },
+ "generated_at": "2026-12-13T05:57:42+00:00"
+}
