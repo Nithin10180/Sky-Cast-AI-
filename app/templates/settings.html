@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1><p>Preferences are saved in this browser only. Nothing here is sent to a server.</p></div></div>
+<div class="grid">
+  <section class="glass col-7" aria-labelledby="h-units">
+    <div class="panel-head"><h2 id="h-units">Units</h2><div class="row"><button class="btn small" id="preset-metric" type="button">Metric</button><button class="btn small" id="preset-imperial" type="button">Imperial</button></div></div>
+    <div class="setting-row"><div><div class="s-title" id="l-temp">Temperature</div></div><div class="seg" id="u-temp" role="group" aria-labelledby="l-temp"><button type="button" data-value="c">°C</button><button type="button" data-value="f">°F</button></div></div>
+    <div class="setting-row"><div><div class="s-title" id="l-wind">Wind speed</div></div><div class="seg" id="u-wind" role="group" aria-labelledby="l-wind"><button type="button" data-value="kmh">km/h</button><button type="button" data-value="ms">m/s</button><button type="button" data-value="mph">mph</button></div></div>
+    <div class="setting-row"><div><div class="s-title" id="l-press">Pressure</div></div><div class="seg" id="u-pressure" role="group" aria-labelledby="l-press"><button type="button" data-value="hpa">hPa</button><button type="button" data-value="inhg">inHg</button></div></div>
+    <div class="setting-row"><div><div class="s-title" id="l-prec">Precipitation</div></div><div class="seg" id="u-precip" role="group" aria-labelledby="l-prec"><button type="button" data-value="mm">mm</button><button type="button" data-value="in">inches</button></div></div>
+  </section>
+  <section class="glass col-5" aria-labelledby="h-look">
+    <div class="panel-head"><h2 id="h-look">Appearance and behaviour</h2></div>
+    <div class="setting-row"><div><div class="s-title" id="l-theme">Theme</div><div class="s-desc">System follows your device setting.</div></div><div class="seg" id="s-theme" role="group" aria-labelledby="l-theme"><button type="button" data-value="system">System</button><button type="button" data-value="dark">Dark</button><button type="button" data-value="light">Light</button></div></div>
+    <div class="setting-row"><div><div class="s-title" id="l-motion">Weather animations</div><div class="s-desc">Rain, snow, stars and lightning. Always off when your device asks for reduced motion.</div></div><div class="seg" id="s-motion" role="group" aria-labelledby="l-motion"><button type="button" data-value="system">Auto</button><button type="button" data-value="off">Off</button></div></div>
+    <div class="setting-row"><div><div class="s-title">Refresh automatically</div><div class="s-desc">Every 10 minutes while this tab is open. Manual refresh is always available.</div></div><label class="switch"><input type="checkbox" id="s-auto" aria-label="Refresh automatically"><span></span></label></div>
+  </section>
+  <section class="glass col-7" aria-labelledby="h-fx">
+    <div class="panel-head"><h2 id="h-fx">Weather experience</h2><span class="sub">Client-side sky rendering &amp; procedural Web Audio</span></div>
+    <div class="fx-grid">
+      <div class="setting-row"><div><div class="s-title" id="l-fx-intensity">Animation intensity</div><div class="s-desc">Balances atmospheric density and battery life.</div></div><div class="seg" id="fx-intensity" role="group" aria-labelledby="l-fx-intensity"><button type="button" data-value="low">Low</button><button type="button" data-value="medium">Medium</button><button type="button" data-value="high">High</button></div></div>
+      <div class="setting-row"><div><div class="s-title">Sunlight rays</div><div class="s-desc">Soft diagonal volumetric beams during clear, sunny, sunrise and sunset skies.</div></div><label class="switch"><input type="checkbox" id="fx-sun-rays" aria-label="Sunlight rays"><span></span></label></div>
+      <div class="setting-row"><div><div class="s-title">Optical lens flare</div><div class="s-desc">Subtle camera-style reflections along the sunlight axis.</div></div><label class="switch"><input type="checkbox" id="fx-lens-flare" aria-label="Optical lens flare"><span></span></label></div>
+      <div class="setting-row"><div><div class="s-title">Rain-on-glass droplets</div><div class="s-desc">Lightweight sliding droplets over wet weather backdrops.</div></div><label class="switch"><input type="checkbox" id="fx-rain-glass" aria-label="Rain-on-glass droplets"><span></span></label></div>
+      <div class="setting-row"><div><div class="s-title">Lightning branches</div><div class="s-desc">Decorative jagged bolts and cloud glow during thunderstorms (never rapid strobing).</div></div><label class="switch"><input type="checkbox" id="fx-lightning" aria-label="Lightning branches"><span></span></label></div>
+      <div class="setting-row"><div><div class="s-title">Weather sounds</div><div class="s-desc">Optional procedural ambience (birds, rain, wind, night crickets). Starts only after interaction.</div></div><label class="switch"><input type="checkbox" id="fx-sound-enabled" aria-label="Weather sounds"><span></span></label></div>
+      <div class="setting-row"><div><div class="s-title">Sound volume</div><div class="s-desc">Default 25%. Stored locally in this browser.</div></div><div class="fx-range-wrap"><input class="sound-range" id="fx-sound-volume" type="range" min="0" max="100" step="1" value="25" aria-label="Weather sound volume"><span class="sound-vol-num num" id="fx-sound-vol-label">25%</span></div></div>
+      <div class="setting-row"><div><div class="s-title">Thunder sound</div><div class="s-desc">Soft low-frequency rumble synced with thunderstorm lightning visuals.</div></div><label class="switch"><input type="checkbox" id="fx-thunder-sound" aria-label="Thunder sound"><span></span></label></div>
+    </div>
+  </section>
+  <section class="glass col-5" aria-labelledby="h-preview">
+    <div class="panel-head"><h2 id="h-preview">Weather scene preview</h2><span class="sub">Simulated visual &amp; audio test mode</span></div>
+    <p class="prose small" style="margin-top:0">Test all atmospheric conditions anytime without waiting for local weather. Previews are visual and audio only—real forecasts, location, predictions and ML metrics remain unchanged.</p>
+    <div class="preview-toolbar">
+      <span id="fx-preview-status" class="badge">Live weather active</span>
+      <button class="btn small primary" id="fx-preview-reset" type="button" disabled>Return to Live Weather</button>
+    </div>
+    <div class="preview-grid" id="fx-preview-grid" role="group" aria-label="Simulated weather scene presets">
+      <button class="btn preview-btn" type="button" data-preview="sunny" aria-pressed="false">Sunny</button>
+      <button class="btn preview-btn" type="button" data-preview="partly-cloudy" aria-pressed="false">Partly cloudy</button>
+      <button class="btn preview-btn" type="button" data-preview="cloudy" aria-pressed="false">Overcast</button>
+      <button class="btn preview-btn" type="button" data-preview="drizzle" aria-pressed="false">Drizzle</button>
+      <button class="btn preview-btn" type="button" data-preview="heavy-rain" aria-pressed="false">Heavy rain</button>
+      <button class="btn preview-btn" type="button" data-preview="thunderstorm" aria-pressed="false">Thunderstorm</button>
+      <button class="btn preview-btn" type="button" data-preview="clear-night" aria-pressed="false">Clear night</button>
+      <button class="btn preview-btn" type="button" data-preview="snow" aria-pressed="false">Snow</button>
+      <button class="btn preview-btn" type="button" data-preview="fog" aria-pressed="false">Fog</button>
+      <button class="btn preview-btn" type="button" data-preview="sunrise" aria-pressed="false">Sunrise</button>
+      <button class="btn preview-btn" type="button" data-preview="sunset" aria-pressed="false">Sunset</button>
+    </div>
+  </section>
+  <section class="glass col-6" aria-labelledby="h-places">
+    <div class="panel-head"><h2 id="h-places">Saved places</h2><button class="btn small" id="clear-history" type="button">Clear recent searches</button></div>
+    <div id="s-favs"></div>
+  </section>
+  <section class="glass col-6" aria-labelledby="h-priv">
+    <div class="panel-head"><h2 id="h-priv">Privacy</h2></div>
+    <div class="prose small"><p>Your device location is used only when you press <strong>Use my location</strong> (or allow it on your first visit). It is rounded to about 1 km, kept for this browser tab only, and never stored on the server.</p><p>Searches and favourites stay in this browser. The server does not log coordinates.</p></div>
+    <div style="margin-top:14px"><button class="btn danger" id="clear-all" type="button"><i data-lucide="trash-2" class="icon"></i>Clear all saved data</button></div>
+  </section>
+  <section class="glass col-12" aria-labelledby="h-sys">
+    <div class="panel-head"><h2 id="h-sys">This server</h2><span class="sub">Live status from /api/ready</span></div>
+    <div id="s-system"></div>
+  </section>
+</div>
+{% endblock %}

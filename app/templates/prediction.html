@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}ML Prediction Lab{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>ML Prediction Lab</h1><p>Generate temperature forecasts from models trained offline, compare algorithms side by side, and see how each one performed on data it never saw during training.</p></div>
+  <span class="badge ml">SkyCast ML</span>
+</div>
+<div class="stack">
+  <section class="glass" aria-labelledby="h-controls">
+    <h2 class="visually-hidden" id="h-controls">Prediction controls</h2>
+    <div class="toolbar">
+      <div class="field"><label for="lab-city">City</label><select class="select" id="lab-city"></select></div>
+      <div class="field"><span id="lab-models-label" style="font-size:var(--fs-sm);color:var(--muted);font-weight:500">Models to run</span><div class="row" id="lab-models" role="group" aria-labelledby="lab-models-label"></div></div>
+      <div class="field"><label for="lab-horizon">Horizon</label><select class="select" id="lab-horizon"></select></div>
+      <button class="btn primary" id="lab-run" type="button"><i data-lucide="sparkles" class="icon"></i>Generate predictions</button>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <label class="row small" style="gap:10px;cursor:pointer"><span class="switch"><input type="checkbox" id="lab-track" checked><span></span></span>Save these predictions so they can be checked against reality later</label>
+    </div>
+    <div id="lab-status" style="margin-top:14px"></div>
+  </section>
+
+  <section class="glass" id="lab-results" hidden aria-labelledby="h-res">
+    <div class="panel-head"><h2 id="h-res"><i data-lucide="brain-circuit" class="icon"></i>Predictions</h2><span class="sub" id="lab-issued"></span></div>
+    <div class="ml-grid" id="lab-cards"></div>
+    <div class="chart-box" style="margin-top:22px"><canvas id="lab-chart" role="img" aria-label="Model predictions compared with the provider forecast"></canvas></div>
+    <div class="legend" id="lab-legend"></div>
+    <p class="small muted" id="lab-notes" style="margin-top:14px"></p>
+  </section>
+
+  <section class="glass" id="lab-eval" aria-labelledby="h-eval">
+    <div class="panel-head"><h2 id="h-eval"><i data-lucide="chart-column" class="icon"></i>How well did each model do?</h2>
+      <div class="seg compact" id="eval-seg" role="group" aria-label="Evaluation view"><button type="button" data-value="metrics" aria-pressed="true">Metrics</button><button type="button" data-value="sample" aria-pressed="false">Actual vs predicted</button><button type="button" data-value="errors" aria-pressed="false">Error spread</button><button type="button" data-value="importance" aria-pressed="false">Feature importance</button></div>
+    </div>
+    <div id="eval-body"></div>
+  </section>
+
+  <section class="glass" aria-labelledby="h-how">
+    <div class="panel-head"><h2 id="h-how"><i data-lucide="book-open" class="icon"></i>How the algorithms work</h2></div>
+    <div id="lab-explain"></div>
+  </section>
+</div>
+{% endblock %}

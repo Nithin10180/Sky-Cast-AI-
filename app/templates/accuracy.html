@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Prediction accuracy{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Prediction accuracy</h1><p>Forecasts saved from the ML Prediction Lab, checked against ERA5 reference data once it is published (about five days after the target time).</p></div>
+  <button class="btn" id="acc-verify" type="button"><i data-lucide="badge-check" class="icon"></i>Verify pending now</button></div>
+<div class="stack">
+  <div id="acc-storage"></div>
+  <section class="glass" aria-labelledby="h-af"><h2 class="visually-hidden" id="h-af">Filters</h2>
+    <div class="toolbar">
+      <div class="field"><label for="ac-city">City</label><select class="select" id="ac-city"></select></div>
+      <div class="field"><label for="ac-model">Model</label><select class="select" id="ac-model"></select></div>
+      <div class="field"><label for="ac-horizon">Horizon</label><select class="select" id="ac-horizon"><option value="">All horizons</option></select></div>
+      <div class="field"><label for="ac-status">Status</label><select class="select" id="ac-status"><option value="">Verified and pending</option><option value="verified">Verified only</option><option value="pending">Pending only</option></select></div>
+    </div></section>
+  <div id="acc-kpis"></div>
+  <div class="grid">
+    <section class="glass col-6" aria-labelledby="h-a1"><div class="panel-head"><h2 id="h-a1">Error by model</h2></div><div class="chart-box short"><canvas id="acc-chart-model" role="img" aria-label="Mean absolute error by model"></canvas></div></section>
+    <section class="glass col-6" aria-labelledby="h-a2"><div class="panel-head"><h2 id="h-a2">Error by horizon</h2></div><div class="chart-box short"><canvas id="acc-chart-horizon" role="img" aria-label="Mean absolute error by forecast horizon"></canvas></div></section>
+  </div>
+  <section class="glass" aria-labelledby="h-a3"><div class="panel-head"><h2 id="h-a3">Stored predictions</h2><span class="sub" id="acc-count"></span></div><div id="acc-table"></div></section>
+</div>
+{% endblock %}

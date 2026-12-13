@@ -1,0 +1,25 @@
+# Render Blueprint - FREE web service only. Nothing here can incur a charge: plan is pinned to "free",
+# there is no database/worker/disk/cron resource, and no payment method is required.
+# (Render's free Postgres is deliberately NOT used: it expires after 30 days. Use Supabase free via DATABASE_URL.)
+services:
+  - type: web
+    name: skycast-ai
+    runtime: docker
+    plan: free
+    region: singapore          # nearest Render region to India
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: false          # deploy manually so a push can never surprise you
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: ENABLE_DOCS
+        value: "true"
+      - key: NOMINATIM_CONTACT   # your email or repo URL (Nominatim policy); reverse geocoding stays off until set
+        sync: false
+      - key: GITHUB_URL
+        sync: false
+      - key: DATABASE_URL        # optional: Supabase free connection string for persistent prediction tracking
+        sync: false
+      - key: CORS_ORIGINS        # only for the optional Vercel split deployment (leave empty when using the rewrite)
+        sync: false

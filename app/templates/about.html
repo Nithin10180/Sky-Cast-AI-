@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}About the project{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>About SkyCast AI</h1><p>A live weather dashboard with machine learning temperature forecasts that are trained offline, evaluated honestly and clearly labelled.</p></div>
+  {% if github_url %}<a class="btn" href="{{ github_url }}" target="_blank" rel="noopener"><i data-lucide="code-xml" class="icon"></i>Source on GitHub</a>{% endif %}</div>
+<div class="grid">
+  <section class="glass col-8"><div class="prose">
+    <h3>What this project is</h3>
+    <p>SkyCast AI upgrades a college weather prediction project (Linear Regression, Decision Tree and Random Forest on a static dataset) into a live system: real-time weather, automatic location detection, direct multi-horizon temperature forecasting, historical analytics and a transparent evaluation of every model.</p>
+    <h3>Objectives</h3>
+    <ul><li>Show a complete, deployable machine learning workflow: data collection, leakage-safe feature engineering, honest evaluation, saved artifacts and live inference.</li><li>Keep the external provider forecast and the ML forecast visibly separate.</li><li>Run entirely on free tiers: no paid APIs, no paid hosting, no paid language models.</li></ul>
+    <h3>Machine learning algorithms</h3>
+    <p>Linear Regression, Decision Tree, Random Forest and Gradient Boosting (XGBoost is optional), each compared with a persistence baseline. Open the <a href="/lab">ML Prediction Lab</a> for plain-language explanations of each algorithm.</p>
+    <h3>Dataset</h3>
+    <p>Training data is hourly <strong>ERA5 reanalysis</strong> from the Open-Meteo Historical Weather API (about two years per city). Reanalysis blends observations into a weather model on a roughly 25 km grid. It is <strong>not</strong> a record of station measurements, and the project never describes it as one.</p>
+    <h3>Feature engineering</h3>
+    <p>Temperature lags (1, 3, 6, 12, 24, 48 and 168 hours), rolling means and standard deviations, recent differences, humidity averages, pressure changes, recent rainfall, cyclical hour and month encodings and wind direction as sine and cosine. Every feature uses only information available when the forecast is issued, and a test proves that changing future data cannot change a feature row.</p>
+    <h3>Model architecture and forecasting method</h3>
+    <p>One <strong>direct</strong> model per city, algorithm and horizon (1, 3, 6, 12 and 24 hours). Each model predicts the <em>change</em> in temperature from now, and the forecast is the current temperature plus that change. Live inference rebuilds the same features from the latest 8 days of data, loads the trained model from disk and never retrains.</p>
+    <h3>Evaluation methodology</h3>
+    <ul><li>Chronological train, validation and test splits (never random), purged for the future-shifted target with a 24 hour embargo.</li><li>Hyper-parameters chosen on validation only; the test period is used once at the end.</li><li>Walk-forward cross-validation for stability.</li><li>MAE, MSE, RMSE and R² per city and per horizon, always compared with the persistence baseline.</li><li>Uncertainty ranges are empirical quantiles of held-out residuals, and their real coverage on the test period is reported.</li></ul>
+    <h3>Technology</h3>
+    <p>Python, FastAPI, Pydantic, HTTPX, SQLAlchemy, scikit-learn, pandas, NumPy and joblib on the back end. Plain HTML, CSS and JavaScript with Chart.js, Leaflet and Lucide on the front end. SQLite locally and optional free PostgreSQL (Supabase) for persistent tracking.</p>
+    <h3>Limitations</h3>
+    <ul><li>ML forecasts exist only for the trained cities. A model trained on one city is not used anywhere else.</li><li>About two years of training data means each season is seen only once or twice, and the test period covers only the most recent months.</li><li>Training uses reanalysis while live inputs come from the provider's forecast models, so a small distribution shift exists.</li><li>Air quality values are model estimates. Insights are rule-based hints, not official warnings.</li><li>The free host sleeps when idle, so the first request after a pause can take about a minute.</li></ul>
+  </div></section>
+  <aside class="col-4 stack">
+    <section class="glass" aria-labelledby="h-sup"><div class="panel-head"><h2 id="h-sup">Supported ML locations</h2></div><div id="about-cities"></div></section>
+    <section class="glass" aria-labelledby="h-res"><div class="panel-head"><h2 id="h-res">Measured results</h2></div><div id="about-results"></div></section>
+    <section class="glass" aria-labelledby="h-att"><div class="panel-head"><h2 id="h-att">Data attribution</h2></div>
+      <div class="prose small"><p>Weather, air quality and geocoding data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>, licensed CC BY 4.0, free for non-commercial use.</p><p>Reverse geocoding (Nominatim, low volume, cached) and map tiles © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p></div></section>
+  </aside>
+</div>
+{% endblock %}

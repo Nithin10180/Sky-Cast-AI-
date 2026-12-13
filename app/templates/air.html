@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Air quality{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Air quality</h1><p>US AQI and pollutant levels from the CAMS atmospheric model via Open-Meteo. These are model estimates, not readings from a ground-level monitoring station.</p></div><span class="badge">US AQI</span></div>
+<div class="stack">
+  <div class="grid">
+    <section class="glass col-5" aria-labelledby="h-aqi"><div class="panel-head"><h2 id="h-aqi"><i data-lucide="waves" class="icon"></i>Right now</h2></div><div id="aq-hero"></div></section>
+    <section class="glass col-7" aria-labelledby="h-pol"><div class="panel-head"><h2 id="h-pol">Pollutants</h2><span class="sub">µg/m³</span></div><div id="aq-pollutants"></div></section>
+  </div>
+  <section class="glass" aria-labelledby="h-tr"><div class="panel-head"><h2 id="h-tr">US AQI over time</h2><span class="sub">Yesterday to tomorrow, local time</span></div><div class="chart-box"><canvas id="aq-chart" role="img" aria-label="US AQI trend"></canvas></div></section>
+  <section class="glass" aria-labelledby="h-leg"><div class="panel-head"><h2 id="h-leg">What the categories mean</h2></div>
+    <div class="table-wrap"><table class="data"><thead><tr><th class="left">US AQI</th><th class="left">Category</th><th class="left">General guidance</th></tr></thead><tbody>
+      <tr><td class="left">0 to 50</td><td class="left"><span class="vs-dot" style="background:#00e400"></span> Good</td><td class="left" style="white-space:normal">Air quality is considered satisfactory.</td></tr>
+      <tr><td class="left">51 to 100</td><td class="left"><span class="vs-dot" style="background:#ffff00"></span> Moderate</td><td class="left" style="white-space:normal">Acceptable for most people; unusually sensitive people may notice effects.</td></tr>
+      <tr><td class="left">101 to 150</td><td class="left"><span class="vs-dot" style="background:#ff7e00"></span> Unhealthy for sensitive groups</td><td class="left" style="white-space:normal">People with respiratory or heart conditions, children and older adults may want to limit prolonged outdoor exertion.</td></tr>
+      <tr><td class="left">151 to 200</td><td class="left"><span class="vs-dot" style="background:#ff0000"></span> Unhealthy</td><td class="left" style="white-space:normal">Everyone may begin to experience effects.</td></tr>
+      <tr><td class="left">201 to 300</td><td class="left"><span class="vs-dot" style="background:#8f3f97"></span> Very unhealthy</td><td class="left" style="white-space:normal">Health alert: the risk of effects is increased for everyone.</td></tr>
+      <tr><td class="left">301 and above</td><td class="left"><span class="vs-dot" style="background:#7e0023"></span> Hazardous</td><td class="left" style="white-space:normal">Emergency-level air quality; avoid outdoor exertion.</td></tr>
+    </tbody></table></div>
+    <p class="xs faint" style="margin-top:10px">Categories follow the US EPA AQI breakpoints. This is general information, not medical advice or an official air quality warning.</p></section>
+</div>
+{% endblock %}

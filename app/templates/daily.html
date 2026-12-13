@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Seven-day forecast{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Seven-day forecast</h1><p>External weather-provider forecast from Open-Meteo, in the place's local time. This is not output from the SkyCast ML models.</p></div>
+  <div class="row"><span class="badge provider">Provider forecast</span>
+    <div class="seg" role="group" aria-label="Forecast view"><a class="btn small ghost" href="/hourly">Hourly</a><a class="btn small ghost" href="/daily" aria-current="page" style="box-shadow:inset 0 0 0 1px var(--accent-provider)">Daily</a></div></div>
+</div>
+<div class="stack">
+  <section class="glass" aria-labelledby="h-chart">
+    <div class="panel-head"><h2 id="h-chart">Forecast chart</h2>
+      <div class="seg compact" id="metric-seg" role="group" aria-label="Chart metric">
+        <button type="button" data-value="temperature" aria-pressed="true">Temperature</button><button type="button" data-value="rain" aria-pressed="false">Rain</button>
+        <button type="button" data-value="wind" aria-pressed="false">Wind</button><button type="button" data-value="uv" aria-pressed="false">UV index</button>
+      </div>
+    </div>
+    <div class="chart-box tall"><canvas id="chart-main" role="img" aria-label="Seven-day forecast chart"></canvas></div>
+  </section>
+  <section class="glass" aria-labelledby="h-days"><div class="panel-head"><h2 id="h-days">Day by day</h2></div><div id="day-table"></div></section>
+</div>
+{% endblock %}

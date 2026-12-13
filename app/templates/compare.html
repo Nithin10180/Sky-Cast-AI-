@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}City comparison{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>City comparison</h1><p>Compare live conditions in up to four cities. Each city shows its own local time. ML forecasts appear only for trained cities.</p></div></div>
+<div class="stack">
+  <section class="glass" aria-labelledby="h-pick">
+    <div class="panel-head"><h2 id="h-pick">Choose cities</h2><span class="sub" id="cmp-count"></span></div>
+    <div class="toolbar">
+      <div class="field" style="flex:1 1 280px"><label for="cmp-search">Add a city</label>
+        <div class="search" style="max-width:none"><i data-lucide="search" class="icon search-icon"></i><input id="cmp-search" type="search" role="combobox" aria-expanded="false" aria-controls="cmp-suggest" aria-autocomplete="list" placeholder="Search any city" autocomplete="off" maxlength="80" style="height:44px;border-radius:var(--r-sm)"><div class="suggest" id="cmp-suggest" role="listbox" hidden></div></div></div>
+      <div class="field"><label for="cmp-model">ML model</label><select class="select" id="cmp-model"></select></div>
+      <div class="field"><label for="cmp-horizon">ML horizon</label><select class="select" id="cmp-horizon"></select></div>
+      <button class="btn primary" id="cmp-run" type="button"><i data-lucide="scale" class="icon"></i>Compare</button>
+    </div>
+    <div class="row" id="cmp-chips" style="margin-top:14px" aria-label="Selected cities"></div>
+    <div class="row" id="cmp-quick" style="margin-top:10px"></div>
+  </section>
+  <div id="cmp-results"></div>
+</div>
+{% endblock %}

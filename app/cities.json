@@ -1,0 +1,15 @@
+{
+  "_comment": "Configurable list of cities that have (or can have) ML forecasting. ml_enabled=true means 'train this city'; the API only offers ML forecasts when trained artifacts also exist. Add a city: append an entry, then run scripts/download_data.py and scripts/train_models.py with --cities <slug>.",
+  "cities": [
+    {"slug": "bengaluru",  "name": "Bengaluru",  "state": "Karnataka",      "country": "India", "latitude": 12.9716, "longitude": 77.5946, "timezone": "Asia/Kolkata", "ml_enabled": true},
+    {"slug": "hyderabad",  "name": "Hyderabad",  "state": "Telangana",      "country": "India", "latitude": 17.3850, "longitude": 78.4867, "timezone": "Asia/Kolkata", "ml_enabled": true},
+    {"slug": "mumbai",     "name": "Mumbai",     "state": "Maharashtra",    "country": "India", "latitude": 19.0760, "longitude": 72.8777, "timezone": "Asia/Kolkata", "ml_enabled": true},
+    {"slug": "kurnool",    "name": "Kurnool",    "state": "Andhra Pradesh", "country": "India", "latitude": 15.8281, "longitude": 78.0373, "timezone": "Asia/Kolkata", "ml_enabled": true},
+    {"slug": "vijayawada", "name": "Vijayawada", "state": "Andhra Pradesh", "country": "India", "latitude": 16.5062, "longitude": 80.6480, "timezone": "Asia/Kolkata", "ml_enabled": true},
+    {"slug": "chennai",    "name": "Chennai",    "state": "Tamil Nadu",     "country": "India", "latitude": 13.0827, "longitude": 80.2707, "timezone": "Asia/Kolkata", "ml_enabled": false},
+    {"slug": "new-delhi",  "name": "New Delhi",  "state": "Delhi",          "country": "India", "latitude": 28.6139, "longitude": 77.2090, "timezone": "Asia/Kolkata", "ml_enabled": false},
+    {"slug": "kolkata",    "name": "Kolkata",    "state": "West Bengal",    "country": "India", "latitude": 22.5726, "longitude": 88.3639, "timezone": "Asia/Kolkata", "ml_enabled": false},
+    {"slug": "pune",       "name": "Pune",       "state": "Maharashtra",    "country": "India", "latitude": 18.5204, "longitude": 73.8567, "timezone": "Asia/Kolkata", "ml_enabled": false},
+    {"slug": "ahmedabad",  "name": "Ahmedabad",  "state": "Gujarat",        "country": "India", "latitude": 23.0225, "longitude": 72.5714, "timezone": "Asia/Kolkata", "ml_enabled": false}
+  ]
+}

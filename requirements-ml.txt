@@ -1,0 +1,9 @@
+# Extra packages for OFFLINE work on your own computer (training reports, parquet files, optional XGBoost).
+# Never installed on the free host.
+-r requirements.txt
+matplotlib==3.11.2
+seaborn==0.13.2
+pyarrow==26.0.1
+# Optional model. NOT exercised by this project's test run; install only if you want to try it
+# and set ENABLE_XGBOOST=true:
+# xgboost>=3.0,<4

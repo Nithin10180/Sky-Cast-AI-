@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Weather map{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">{% endblock %}
+{% block vendor_scripts %}<script src="/static/vendor/leaflet/leaflet.js"></script>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Weather map</h1><p>Click any point on the map to see its current weather. Pins show live temperatures for the configured cities.</p></div></div>
+<div class="grid">
+  <section class="glass col-8" aria-label="Interactive map"><div class="map-box large" id="map" role="region" aria-label="Interactive weather map"></div></section>
+  <aside class="col-4 map-side">
+    <section class="glass" aria-labelledby="h-sel"><div class="panel-head"><h2 id="h-sel"><i data-lucide="map-pin" class="icon"></i>Selected point</h2></div><div id="map-panel"></div></section>
+    <section class="glass" aria-labelledby="h-layers"><div class="panel-head"><h2 id="h-layers"><i data-lucide="layers" class="icon"></i>Layers</h2></div><div id="map-layers"></div></section>
+    <section class="glass tight"><p class="xs muted">Map tiles © OpenStreetMap contributors. Temperatures are live provider data. SkyCast does not draw radar, satellite or rainfall maps unless a real tile provider is configured.</p></section>
+  </aside>
+</div>
+{% endblock %}

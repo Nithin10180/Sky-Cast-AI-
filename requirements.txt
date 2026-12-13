@@ -1,0 +1,17 @@
+# Runtime dependencies (what the free Render web service installs). Pins = versions the test suite was run against.
+# Needs Python 3.12 or newer (NumPy 2.5 / SciPy 1.18 require it). Developed and tested on Python 3.13.
+fastapi==0.166.0
+starlette==1.10.0
+uvicorn==0.56.0
+httpx==0.29.0
+Jinja2==3.1.6
+pydantic==2.14.4
+pydantic-settings==2.16.4
+SQLAlchemy==2.1.10
+numpy==2.5.5
+pandas==3.1.2
+scikit-learn==1.9.1
+scipy==1.18.1
+joblib==1.6.0
+tzdata==2026.6            # time-zone database for zoneinfo (Windows has none built in)
+psycopg2-binary==2.9.13   # only used when DATABASE_URL points at PostgreSQL (e.g. Supabase free); harmless otherwise

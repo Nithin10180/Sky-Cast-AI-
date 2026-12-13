@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">{% endblock %}
+{% block vendor_scripts %}<script src="/static/vendor/leaflet/leaflet.js"></script>{% endblock %}
+{% block content %}
+<h1 class="visually-hidden">Weather overview</h1>
+<div class="stack">
+  <section class="hero glass" id="hero" aria-label="Current weather"></section>
+  <section aria-label="Weather details"><div class="tiles" id="tiles"></div></section>
+
+  <div class="grid">
+    <section class="glass col-8" aria-labelledby="h-hourly">
+      <div class="panel-head"><h2 id="h-hourly"><i data-lucide="clock" class="icon"></i>Next 24 hours</h2><span class="badge provider">Provider forecast</span></div>
+      <div class="chart-box"><canvas id="chart-hourly" role="img" aria-label="Temperature and rain probability for the next 24 hours"></canvas></div>
+      <div class="legend" id="legend-hourly"></div>
+    </section>
+    <section class="glass col-4" aria-labelledby="h-daily">
+      <div class="panel-head"><h2 id="h-daily"><i data-lucide="calendar-days" class="icon"></i>Seven days</h2><span class="badge provider">Provider forecast</span></div>
+      <div id="daily-list"></div>
+    </section>
+
+    <section class="glass col-8" aria-labelledby="h-ml">
+      <div class="panel-head"><h2 id="h-ml"><i data-lucide="brain-circuit" class="icon"></i>AI temperature prediction</h2><span class="badge ml">SkyCast ML</span></div>
+      <div id="ml-card"></div>
+    </section>
+    <section class="glass col-4" aria-labelledby="h-ins">
+      <div class="panel-head"><h2 id="h-ins"><i data-lucide="sparkles" class="icon"></i>Weather insights</h2></div>
+      <div id="insights-card"></div>
+    </section>
+
+    <section class="glass col-4" aria-labelledby="h-aq">
+      <div class="panel-head"><h2 id="h-aq"><i data-lucide="waves" class="icon"></i>Air quality</h2><a class="small" href="/air-quality">Details</a></div>
+      <div id="aq-card"></div>
+    </section>
+    <section class="glass col-4" aria-labelledby="h-map">
+      <div class="panel-head"><h2 id="h-map"><i data-lucide="map" class="icon"></i>Map</h2><a class="small" href="/map">Open full map</a></div>
+      <div class="map-box preview" id="map-preview" role="region" aria-label="Map preview of the selected place"></div>
+    </section>
+    <section class="glass col-4" aria-labelledby="h-perf">
+      <div class="panel-head"><h2 id="h-perf"><i data-lucide="chart-column" class="icon"></i>Model performance</h2><a class="small" href="/performance">Details</a></div>
+      <div id="perf-card"></div>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}SkyCast AI{% endblock %} | SkyCast AI</title>
+  <meta name="description" content="{% block description %}Live weather with machine learning temperature forecasts, historical analytics and transparent model evaluation.{% endblock %}">
+  <meta name="theme-color" content="#0a1428">
+  <link rel="icon" href="/static/assets/favicon.svg" type="image/svg+xml">
+  <script src="/static/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/static/css/app.css?v={{ asset_v | default(version) }}">
+  <link rel="stylesheet" href="/static/css/scenes.css?v={{ asset_v | default(version) }}">
+  {% block head %}{% endblock %}
+</head>
+<body data-page="{{ active }}" data-scene="clear-night">
+  <a class="skip-link" href="#content">Skip to content</a>
+  <div class="sky" aria-hidden="true"></div>
+  <div class="sky-glow" aria-hidden="true"></div>
+  <div class="sky-mist" aria-hidden="true"></div>
+  <canvas class="sky-fx" id="sky-fx" aria-hidden="true"></canvas>
+  <div class="sky-flash" id="sky-flash" aria-hidden="true"></div>
+
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <a class="brand" href="/" aria-label="SkyCast AI home">
+        <span class="brand-mark"><i data-lucide="cloud-sun" class="icon"></i></span>
+        <span class="brand-name">SkyCast AI</span>
+      </a>
+      <nav class="nav">
+        <div class="nav-group">Weather</div>
+        <a href="/" {% if active == 'overview' %}aria-current="page"{% endif %}><i data-lucide="layout-dashboard" class="icon"></i><span>Overview</span></a>
+        <a href="/hourly" {% if active == 'hourly' %}aria-current="page"{% endif %}><i data-lucide="clock" class="icon"></i><span>Hourly forecast</span></a>
+        <a href="/daily" {% if active == 'daily' %}aria-current="page"{% endif %}><i data-lucide="calendar-days" class="icon"></i><span>Seven-day forecast</span></a>
+        <a href="/map" {% if active == 'map' %}aria-current="page"{% endif %}><i data-lucide="map" class="icon"></i><span>Weather map</span></a>
+        <a href="/air-quality" {% if active == 'air' %}aria-current="page"{% endif %}><i data-lucide="waves" class="icon"></i><span>Air quality</span></a>
+        <a href="/compare" {% if active == 'compare' %}aria-current="page"{% endif %}><i data-lucide="scale" class="icon"></i><span>City comparison</span></a>
+        <div class="nav-group">Machine learning</div>
+        <a href="/lab" {% if active == 'lab' %}aria-current="page"{% endif %}><i data-lucide="flask-conical" class="icon"></i><span>ML Prediction Lab</span></a>
+        <a href="/performance" {% if active == 'performance' %}aria-current="page"{% endif %}><i data-lucide="chart-column" class="icon"></i><span>Model performance</span></a>
+        <a href="/accuracy" {% if active == 'accuracy' %}aria-current="page"{% endif %}><i data-lucide="target" class="icon"></i><span>Prediction accuracy</span></a>
+        <div class="nav-group">Data</div>
+        <a href="/analytics" {% if active == 'analytics' %}aria-current="page"{% endif %}><i data-lucide="chart-line" class="icon"></i><span>Historical analytics</span></a>
+        <div class="nav-group">Project</div>
+        <a href="/about" {% if active == 'about' %}aria-current="page"{% endif %}><i data-lucide="book-open" class="icon"></i><span>About the project</span></a>
+        <a href="/settings" {% if active == 'settings' %}aria-current="page"{% endif %}><i data-lucide="settings" class="icon"></i><span>Settings</span></a>
+      </nav>
+      <div class="sidebar-foot">
+        <button class="btn ghost collapse-btn" id="collapse-btn" type="button" aria-label="Collapse sidebar">
+          <i data-lucide="panel-left-close" class="icon"></i><span>Collapse</span>
+        </button>
+      </div>
+    </aside>
+    <div class="drawer-scrim" id="drawer-scrim"></div>
+
+    <div class="main">
+      <header class="topbar">
+        <button class="btn btn-icon menu-btn" id="menu-btn" type="button" aria-label="Open navigation" aria-controls="sidebar"><i data-lucide="menu" class="icon"></i></button>
+        <div class="search" id="search-wrap">
+          <i data-lucide="search" class="icon search-icon"></i>
+          <input id="global-search" type="search" role="combobox" aria-expanded="false" aria-controls="global-suggest" aria-autocomplete="list"
+                 placeholder="Search city, e.g. Kurnool, London" autocomplete="off" spellcheck="false" maxlength="80" aria-label="Search for a city">
+          <button class="btn ghost btn-icon small clear" id="search-clear" type="button" aria-label="Clear search" hidden><i data-lucide="x" class="icon"></i></button>
+          <div class="suggest" id="global-suggest" role="listbox" hidden></div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn primary" id="locate-btn" type="button" aria-label="Use my location"><i data-lucide="locate-fixed" class="icon"></i><span class="locate-label">Use my location</span></button>
+          <button class="btn btn-icon" id="refresh-btn" type="button" aria-label="Refresh weather data"><i data-lucide="refresh-cw" class="icon"></i></button>
+          <div class="sound-wrap" id="sound-wrap">
+            <button class="btn btn-icon sound-btn" id="sound-btn" type="button" aria-label="Weather sounds" aria-expanded="false" aria-controls="sound-pop"><i data-lucide="volume-x" class="icon"></i></button>
+            <div class="sound-pop" id="sound-pop" role="dialog" aria-label="Weather sound controls" hidden>
+              <div class="sound-pop-head">
+                <span class="sound-pop-title">Weather sounds</span>
+                <label class="switch"><input type="checkbox" id="pop-sound-enable" aria-label="Enable weather sounds"><span></span></label>
+              </div>
+              <div class="sound-pop-status" id="pop-sound-status">Off</div>
+              <div class="sound-pop-controls">
+                <button class="btn btn-icon small" id="pop-sound-mute" type="button" aria-label="Mute weather sound" aria-pressed="false"><i data-lucide="volume-2" class="icon"></i></button>
+                <input class="sound-range" id="pop-sound-vol" type="range" min="0" max="100" step="1" value="25" aria-label="Weather sound volume">
+                <span class="sound-vol-num num" id="pop-sound-vol-val">25%</span>
+              </div>
+              <div class="sound-pop-foot">
+                <label class="switch-inline"><input type="checkbox" id="pop-sound-thunder"> <span>Thunder sound</span></label>
+                <a href="/settings#h-fx">Audio settings</a>
+              </div>
+              <button class="btn small sound-test-btn" id="pop-sound-test" type="button">Test sound / thunder</button>
+            </div>
+          </div>
+          <div class="seg" role="group" aria-label="Temperature unit">
+            <button type="button" id="unit-c" aria-pressed="true">°C</button>
+            <button type="button" id="unit-f" aria-pressed="false">°F</button>
+          </div>
+          <button class="btn btn-icon" id="theme-btn" type="button" aria-label="Switch colour theme"><i data-lucide="sun-moon" class="icon"></i></button>
+        </div>
+      </header>
+
+      <div class="locbar" id="locbar" aria-live="polite">
+        <i data-lucide="map-pin" class="icon"></i>
+        <strong id="loc-name">Detecting location…</strong>
+        <span id="loc-time" class="num"></span>
+        <span id="loc-tz"></span>
+        <span id="loc-fresh" class="badge" hidden></span>
+        <span id="preview-pill" class="preview-pill" hidden><span id="preview-label">Preview mode</span><button type="button" id="preview-exit" class="preview-exit">Return to Live Weather</button></span>
+        <button class="btn ghost btn-icon small fav-btn" id="fav-btn" type="button" aria-pressed="false" aria-label="Save this place to favourites"><i data-lucide="star" class="icon"></i></button>
+      </div>
+
+      <main class="content page-fade" id="content" tabindex="-1">
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="footer">
+        <div class="footer-grid">
+          <div>
+            <h2>Data sources</h2>
+            <p>Weather, geocoding and air quality: <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo.com</a> (CC BY 4.0). Air quality values are CAMS model estimates.</p>
+            <p>Maps and place names: © <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap contributors</a>.</p>
+          </div>
+          <div>
+            <h2>Forecasting limits</h2>
+            <p>ML forecasts exist only for the trained cities and were trained on ERA5 reanalysis, not station observations. Insights are informational and are not official warnings.</p>
+          </div>
+          <div>
+            <h2>Project</h2>
+            <p>SkyCast AI {{ version }}, a student machine learning portfolio project. Non-commercial.</p>
+            {% if github_url %}<p><a href="{{ github_url }}" rel="noopener" target="_blank">Source code on GitHub</a></p>{% endif %}
+          </div>
+          <div>
+            <h2>Last data update</h2>
+            <p id="footer-updated" class="num">Waiting for data</p>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="/static/js/runtime-config.js"></script>
+  <script src="/static/vendor/lucide.min.js"></script>
+  <script src="/static/vendor/chart.umd.js"></script>
+  {% block vendor_scripts %}{% endblock %}
+  <script type="module" src="/static/js/pages/{{ active }}.js?v={{ asset_v | default(version) }}"></script>
+</body>
+</html>

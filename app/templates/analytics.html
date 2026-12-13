@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Historical analytics{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Historical analytics</h1><p>Explore up to a year of hourly history for the selected place. Every figure is calculated from the data you load. Values are ERA5 reanalysis, not station measurements.</p></div><span class="badge">ERA5 reanalysis</span></div>
+<div class="stack">
+  <section class="glass" aria-labelledby="h-ctrl">
+    <h2 class="visually-hidden" id="h-ctrl">Analysis controls</h2>
+    <div class="toolbar">
+      <div class="field"><span style="font-size:var(--fs-sm);color:var(--muted);font-weight:500">Quick range</span>
+        <div class="seg compact" id="preset-seg" role="group" aria-label="Quick range"><button type="button" data-value="30" aria-pressed="false">30 days</button><button type="button" data-value="90" aria-pressed="true">90 days</button><button type="button" data-value="365" aria-pressed="false">1 year</button></div></div>
+      <div class="field"><label for="an-start">Start date</label><input class="input" type="date" id="an-start"></div>
+      <div class="field"><label for="an-end">End date</label><input class="input" type="date" id="an-end"></div>
+      <div class="field"><label for="an-param">Parameter</label><select class="select" id="an-param"></select></div>
+      <div class="field"><label for="an-type">Chart type</label><select class="select" id="an-type"><option value="line">Line</option><option value="area">Area</option><option value="bar">Bars</option></select></div>
+      <div class="field"><label for="an-agg">Detail</label><select class="select" id="an-agg"><option value="daily">Daily</option><option value="monthly">Monthly</option></select></div>
+      <button class="btn primary" id="an-load" type="button"><i data-lucide="chart-line" class="icon"></i>Load analysis</button>
+      <button class="btn" id="an-csv" type="button"><i data-lucide="download" class="icon"></i>Export CSV</button>
+    </div>
+    <p class="small muted" id="an-hint" style="margin-top:12px"></p>
+  </section>
+  <div id="an-summary"></div>
+  <section class="glass" aria-labelledby="h-main"><div class="panel-head"><h2 id="h-main">Trend</h2><span class="sub" id="an-main-sub"></span></div><div class="chart-box tall"><canvas id="an-chart" role="img" aria-label="Historical trend chart"></canvas></div></section>
+  <div class="grid">
+    <section class="glass col-6" aria-labelledby="h-season"><div class="panel-head"><h2 id="h-season">Seasonal pattern</h2></div><div class="chart-box"><canvas id="an-season" role="img" aria-label="Average temperature and rainfall by calendar month"></canvas></div><p class="xs faint" id="an-season-note" style="margin-top:8px"></p></section>
+    <section class="glass col-6" aria-labelledby="h-dist"><div class="panel-head"><h2 id="h-dist">Temperature distribution</h2></div><div class="chart-box"><canvas id="an-dist" role="img" aria-label="Histogram of hourly temperatures"></canvas></div></section>
+    <section class="glass col-6" aria-labelledby="h-corr"><div class="panel-head"><h2 id="h-corr">Correlation of daily values</h2></div><div id="an-corr"></div></section>
+    <section class="glass col-6" aria-labelledby="h-anom"><div class="panel-head"><h2 id="h-anom">Unusual temperature days</h2></div><div id="an-anom"></div></section>
+  </div>
+</div>
+{% endblock %}

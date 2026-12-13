@@ -1,0 +1,445 @@
+"""Open-Meteo forecast / archive integration.
+
+One combined forecast request (current + hourly + daily, with 8 past days) feeds the dashboard,
+the hourly/daily forecast pages AND the ML feature builder, so a page load costs one upstream
+call per place (cached for 10 minutes).
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import logging
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+import pandas as pd
+
+from ..cache import CacheMeta, TTLCache
+from ..config import get_settings
+from ..errors import BadRequestError, UpstreamError
+from ..http import get_json
+from ..units import degrees_to_compass, round_or_none
+from .weather_codes import describe, ui_scene
+
+log = logging.getLogger("skycast.weather")
+
+PROVIDER = "Open-Meteo"
+PAST_DAYS = 8  # >= 169 h of history for the 168 h lag feature
+FORECAST_DAYS = 7
+
+CURRENT_VARS = ["temperature_2m", "relative_humidity_2m", "apparent_temperature", "is_day", "precipitation",
+                "weather_code", "cloud_cover", "pressure_msl", "wind_speed_10m", "wind_direction_10m",
+                "wind_gusts_10m"]
+HOURLY_VARS = ["temperature_2m", "relative_humidity_2m", "dew_point_2m", "apparent_temperature", "pressure_msl",
+               "cloud_cover", "visibility", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m",
+               "precipitation", "precipitation_probability", "uv_index", "weather_code", "shortwave_radiation"]
+DAILY_VARS = ["weather_code", "temperature_2m_max", "temperature_2m_min", "sunrise", "sunset", "daylight_duration",
+              "uv_index_max", "precipitation_sum", "precipitation_probability_max", "wind_speed_10m_max",
+              "wind_gusts_10m_max"]
+SNAPSHOT_CURRENT = ["temperature_2m", "apparent_temperature", "relative_humidity_2m", "wind_speed_10m",
+                    "weather_code", "is_day", "precipitation"]
+SNAPSHOT_DAILY = ["temperature_2m_max", "temperature_2m_min", "precipitation_probability_max"]
+HIST_VARS = ["temperature_2m", "relative_humidity_2m", "precipitation", "wind_speed_10m", "pressure_msl",
+             "cloud_cover"]
+
+_cache: TTLCache | None = None
+
+
+def cache() -> TTLCache:
+    global _cache
+    if _cache is None:
+        s = get_settings()
+        _cache = TTLCache(s.cache_max_entries, s.cache_stale_ttl_s)
+    return _cache
+
+
+def reset_cache() -> None:
+    global _cache
+    _cache = None
+
+
+def _key(lat: float, lon: float) -> tuple[float, float]:
+    # 2 decimals ~ 1.1 km: cheaper caching AND we never send needlessly precise coordinates upstream.
+    return round(lat, 2), round(lon, 2)
+
+
+def _get(d: dict | None, name: str, n: int) -> list:
+    arr = (d or {}).get(name)
+    return arr if isinstance(arr, list) else [None] * n
+
+
+def _parse_dt(s: str | None) -> datetime | None:
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s)
+    except ValueError:
+        return None
+
+
+def _check_payload(raw: Any) -> dict:
+    if isinstance(raw, dict) and raw.get("error"):
+        raise UpstreamError("Open-Meteo returned an error.", details={"reason": str(raw.get("reason"))[:200]})
+    if not isinstance(raw, dict) or "hourly" not in raw or "current" not in raw:
+        raise UpstreamError("Open-Meteo returned an unexpected response shape.")
+    return raw
+
+
+# ---------------------------------------------------------------------------
+# Combined forecast bundle
+# ---------------------------------------------------------------------------
+REFRESH_MIN_AGE_S = 60  # a manual refresh never hits the provider more than once a minute per place
+
+
+async def get_bundle(lat: float, lon: float, *, refresh: bool = False) -> tuple[dict, CacheMeta]:
+    """Fetch (or reuse) current + hourly + daily data for a coordinate. Returns (bundle, cache meta)."""
+    s = get_settings()
+    la, lo = _key(lat, lon)
+
+    async def factory() -> dict:
+        raw = await get_json(
+            s.open_meteo_forecast_url,
+            {
+                "latitude": la, "longitude": lo, "timezone": "auto",
+                "current": ",".join(CURRENT_VARS), "hourly": ",".join(HOURLY_VARS), "daily": ",".join(DAILY_VARS),
+                "past_days": PAST_DAYS, "forecast_days": FORECAST_DAYS,
+                "wind_speed_unit": "kmh", "temperature_unit": "celsius", "precipitation_unit": "mm",
+            },
+            provider=PROVIDER,
+        )
+        return _parse_bundle(_check_payload(raw))
+
+    return await cache().fetch(("bundle", la, lo), s.cache_ttl_weather_s, factory,
+                               refresh_after_s=REFRESH_MIN_AGE_S if refresh else None)
+
+
+def _parse_bundle(raw: dict) -> dict:
+    hourly = raw.get("hourly") or {}
+    times = hourly.get("time") or []
+    n = len(times)
+    return {
+        "location": {
+            "latitude": raw.get("latitude"), "longitude": raw.get("longitude"),
+            "elevation_m": raw.get("elevation"), "timezone": raw.get("timezone"),
+            "timezone_abbreviation": raw.get("timezone_abbreviation"),
+            "utc_offset_seconds": raw.get("utc_offset_seconds", 0),
+        },
+        "current": raw.get("current") or {},
+        # Full arrays are kept (API variable names) because the ML feature builder needs them.
+        "hourly": {"time": times, **{v: _get(hourly, v, n) for v in HOURLY_VARS}},
+        "daily": raw.get("daily") or {},
+    }
+
+
+def _hour_index(bundle: dict) -> int | None:
+    """Index of the current local hour inside bundle['hourly']['time']."""
+    cur_time = (bundle.get("current") or {}).get("time")
+    if not cur_time:
+        return None
+    key = cur_time[:13] + ":00"
+    try:
+        return bundle["hourly"]["time"].index(key)
+    except ValueError:
+        return None
+
+
+def _today_index(bundle: dict) -> int | None:
+    cur_time = (bundle.get("current") or {}).get("time")
+    days = (bundle.get("daily") or {}).get("time") or []
+    if cur_time and cur_time[:10] in days:
+        return days.index(cur_time[:10])
+    return None
+
+
+def _hours(seconds: float | None) -> float | None:
+    return None if seconds is None else round(seconds / 3600.0, 2)
+
+
+def current_payload(bundle: dict, meta: CacheMeta) -> dict:
+    cur, hr, dy = bundle["current"], bundle["hourly"], bundle["daily"]
+    hi, di = _hour_index(bundle), _today_index(bundle)
+
+    def h(name: str) -> Any:
+        return hr[name][hi] if hi is not None and hi < len(hr[name]) else None
+
+    def d(name: str) -> Any:
+        arr = dy.get(name)
+        return arr[di] if di is not None and isinstance(arr, list) and di < len(arr) else None
+
+    is_day = cur.get("is_day")
+    weather = describe(cur.get("weather_code"), is_day)
+    now_local = _parse_dt(cur.get("time"))
+    sunrise, sunset = d("sunrise"), d("sunset")
+    scene = ui_scene(weather["scene"], bool(is_day) if is_day is not None else True, now_local,
+                     _parse_dt(sunrise), _parse_dt(sunset))
+    current = {
+        "time": cur.get("time"),
+        "temperature_c": cur.get("temperature_2m"),
+        "feels_like_c": cur.get("apparent_temperature"),
+        "humidity_pct": cur.get("relative_humidity_2m"),
+        "pressure_hpa": cur.get("pressure_msl"),
+        "wind_speed_kmh": cur.get("wind_speed_10m"),
+        "wind_direction_deg": cur.get("wind_direction_10m"),
+        "wind_direction_compass": degrees_to_compass(cur.get("wind_direction_10m")),
+        "wind_gusts_kmh": cur.get("wind_gusts_10m"),
+        "cloud_cover_pct": cur.get("cloud_cover"),
+        "precipitation_mm": cur.get("precipitation"),
+        "visibility_m": h("visibility"),
+        "dew_point_c": h("dew_point_2m"),
+        "uv_index": h("uv_index"),
+        "is_day": bool(is_day) if is_day is not None else None,
+        "weather": weather,
+        "temp_min_c": d("temperature_2m_min"),
+        "temp_max_c": d("temperature_2m_max"),
+        "sunrise": sunrise,
+        "sunset": sunset,
+        "daylight_hours": _hours(d("daylight_duration")),
+    }
+    unavailable = [k for k, v in current.items() if v is None and k not in ("is_day",)]
+    return {
+        "location": bundle["location"],
+        "current": current,
+        "scene": scene,
+        "unavailable_fields": unavailable,
+        "meta": _meta(meta, current["time"]),
+    }
+
+
+def forecast_payload(bundle: dict, meta: CacheMeta, hours: int = 48) -> dict:
+    hr, dy = bundle["hourly"], bundle["daily"]
+    hi, di = _hour_index(bundle), _today_index(bundle)
+    hourly: list[dict] = []
+    if hi is not None:
+        for i in range(hi, min(hi + hours, len(hr["time"]))):
+            hourly.append({
+                "time": hr["time"][i],
+                "temperature_c": hr["temperature_2m"][i],
+                "feels_like_c": hr["apparent_temperature"][i],
+                "humidity_pct": hr["relative_humidity_2m"][i],
+                "precipitation_probability_pct": hr["precipitation_probability"][i],
+                "precipitation_mm": hr["precipitation"][i],
+                "wind_speed_kmh": hr["wind_speed_10m"][i],
+                "wind_gusts_kmh": hr["wind_gusts_10m"][i],
+                "pressure_hpa": hr["pressure_msl"][i],
+                "cloud_cover_pct": hr["cloud_cover"][i],
+                "uv_index": hr["uv_index"][i],
+                "weather": describe(hr["weather_code"][i], True),
+            })
+    daily: list[dict] = []
+    if di is not None:
+        n = len(dy.get("time") or [])
+        for i in range(di, min(di + FORECAST_DAYS, n)):
+            daily.append({
+                "date": dy["time"][i],
+                "weather": describe(_get(dy, "weather_code", n)[i], True),
+                "temp_max_c": _get(dy, "temperature_2m_max", n)[i],
+                "temp_min_c": _get(dy, "temperature_2m_min", n)[i],
+                "precipitation_sum_mm": _get(dy, "precipitation_sum", n)[i],
+                "precipitation_probability_max_pct": _get(dy, "precipitation_probability_max", n)[i],
+                "wind_speed_max_kmh": _get(dy, "wind_speed_10m_max", n)[i],
+                "wind_gusts_max_kmh": _get(dy, "wind_gusts_10m_max", n)[i],
+                "uv_index_max": _get(dy, "uv_index_max", n)[i],
+                "sunrise": _get(dy, "sunrise", n)[i],
+                "sunset": _get(dy, "sunset", n)[i],
+                "daylight_hours": _hours(_get(dy, "daylight_duration", n)[i]),
+            })
+    return {
+        "location": bundle["location"],
+        "hourly": hourly,
+        "daily": daily,
+        "label": "External weather-provider forecast (Open-Meteo), not a prediction from the SkyCast ML models.",
+        "meta": _meta(meta, (bundle.get("current") or {}).get("time")),
+    }
+
+
+def recent_humidity_mean(bundle: dict, hours: int = 24) -> float | None:
+    """Mean relative humidity over the `hours` before the current hour (for insight rules)."""
+    hi = _hour_index(bundle)
+    if hi is None:
+        return None
+    vals = [v for v in bundle["hourly"]["relative_humidity_2m"][max(0, hi - hours):hi] if v is not None]
+    return round(sum(vals) / len(vals), 1) if len(vals) >= hours // 2 else None
+
+
+def _meta(meta: CacheMeta, observation_time: str | None) -> dict:
+    return {
+        "source": f"{PROVIDER} forecast API (best-match weather models)",
+        "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)",
+        "fetched_at": datetime.fromtimestamp(meta.fetched_at, tz=timezone.utc).isoformat(timespec="seconds"),
+        "observation_time_local": observation_time,
+        "cached": meta.cached,
+        "stale": meta.stale,
+        "stale_reason": meta.stale_reason,
+    }
+
+
+# ---------------------------------------------------------------------------
+# ML input history on the SAME UTC-hourly grid as the training data
+# ---------------------------------------------------------------------------
+ML_VARS = ["temperature_2m", "relative_humidity_2m", "dew_point_2m", "pressure_msl", "wind_speed_10m", "wind_direction_10m",
+           "cloud_cover", "precipitation", "shortwave_radiation"]  # must equal ml.feature_engineering.RAW_COLUMNS
+
+
+async def get_ml_history(lat: float, lon: float, *, refresh: bool = False) -> tuple[pd.DataFrame, CacheMeta]:
+    """Past 8 days + next 3 days of hourly values at UTC hours (timezone=GMT) for ML feature building.
+
+    Past hours are the provider's analysis; future hours are its forecast and are discarded by build_live_row
+    (only used for the provider-forecast comparison). One small cached request per supported city.
+    """
+    s = get_settings()
+    la, lo = _key(lat, lon)
+
+    async def factory() -> pd.DataFrame:
+        raw = await get_json(
+            s.open_meteo_forecast_url,
+            {"latitude": la, "longitude": lo, "timezone": "GMT", "hourly": ",".join(ML_VARS), "past_days": PAST_DAYS,
+             "forecast_days": 3, "wind_speed_unit": "kmh", "temperature_unit": "celsius", "precipitation_unit": "mm"},
+            provider=PROVIDER)
+        df = hourly_to_frame_keep_future(raw, ML_VARS)
+        return df
+
+    return await cache().fetch(("mlhist", la, lo), s.cache_ttl_weather_s, factory,
+                               refresh_after_s=REFRESH_MIN_AGE_S if refresh else None)
+
+
+def hourly_to_frame_keep_future(raw: Any, variables: list[str]) -> pd.DataFrame:
+    """Like hourly_to_frame but keeps trailing rows (forecast hours are needed here, null-trimming is not wanted)."""
+    if isinstance(raw, dict) and raw.get("error"):
+        raise UpstreamError("Open-Meteo returned an error.", details={"reason": str(raw.get("reason"))[:200]})
+    hourly = (raw or {}).get("hourly") if isinstance(raw, dict) else None
+    if not hourly or "time" not in hourly:
+        raise UpstreamError("Open-Meteo returned an unexpected response shape.")
+    n = len(hourly["time"])
+    df = pd.DataFrame({v: _get(hourly, v, n) for v in variables})
+    df.index = pd.to_datetime(hourly["time"])
+    df.index.name = "time_utc"
+    return df.apply(pd.to_numeric, errors="coerce").astype("float64")
+
+
+# ---------------------------------------------------------------------------
+# Multi-location snapshot (map markers, city comparison): ONE upstream call for all places
+# ---------------------------------------------------------------------------
+async def get_snapshots(coords: list[tuple[float, float]]) -> tuple[list[dict], CacheMeta]:
+    s = get_settings()
+    keys = [_key(la, lo) for la, lo in coords]
+
+    async def factory() -> list[dict]:
+        raw = await get_json(
+            s.open_meteo_forecast_url,
+            {
+                "latitude": ",".join(str(k[0]) for k in keys), "longitude": ",".join(str(k[1]) for k in keys),
+                "timezone": "auto", "current": ",".join(SNAPSHOT_CURRENT), "daily": ",".join(SNAPSHOT_DAILY),
+                "forecast_days": 1, "wind_speed_unit": "kmh",
+            },
+            provider=PROVIDER,
+        )
+        items = raw if isinstance(raw, list) else [raw]
+        if len(items) != len(keys):
+            raise UpstreamError("Open-Meteo returned an unexpected number of locations.")
+        return [_parse_snapshot(_check_snapshot(i)) for i in items]
+
+    return await cache().fetch(("snap", tuple(keys)), s.cache_ttl_weather_s, factory)
+
+
+def _check_snapshot(item: Any) -> dict:
+    if not isinstance(item, dict) or item.get("error") or "current" not in item:
+        raise UpstreamError("Open-Meteo returned an unexpected response shape.")
+    return item
+
+
+def _parse_snapshot(item: dict) -> dict:
+    cur, dy = item.get("current") or {}, item.get("daily") or {}
+
+    def first(name: str) -> Any:
+        arr = dy.get(name)
+        return arr[0] if isinstance(arr, list) and arr else None
+
+    return {
+        "timezone": item.get("timezone"),
+        "local_time": cur.get("time"),
+        "temperature_c": cur.get("temperature_2m"),
+        "feels_like_c": cur.get("apparent_temperature"),
+        "humidity_pct": cur.get("relative_humidity_2m"),
+        "wind_speed_kmh": cur.get("wind_speed_10m"),
+        "precipitation_mm": cur.get("precipitation"),
+        "weather": describe(cur.get("weather_code"), cur.get("is_day")),
+        "temp_max_c": first("temperature_2m_max"),
+        "temp_min_c": first("temperature_2m_min"),
+        "precipitation_probability_max_pct": first("precipitation_probability_max"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Historical (ERA5 reanalysis via the archive API)
+# ---------------------------------------------------------------------------
+def validate_date_range(start: date, end: date, *, today: date | None = None) -> tuple[date, date]:
+    s = get_settings()
+    today = today or datetime.now(timezone.utc).date()
+    earliest = date.fromisoformat(s.analytics_earliest_date)
+    latest = today - timedelta(days=s.archive_delay_days)
+    if start > end:
+        raise BadRequestError("start date must not be after end date.", code="invalid_date_range")
+    if start < earliest:
+        raise BadRequestError(f"start date cannot be before {earliest.isoformat()}.", code="invalid_date_range")
+    if end > latest:
+        raise BadRequestError(
+            f"Historical reanalysis data is published with a delay; the latest available date is {latest.isoformat()}.",
+            code="invalid_date_range", details={"latest_available": latest.isoformat()})
+    if (end - start).days + 1 > s.analytics_max_days:
+        raise BadRequestError(f"Date range is limited to {s.analytics_max_days} days per request.",
+                              code="invalid_date_range", details={"max_days": s.analytics_max_days})
+    return start, end
+
+
+async def get_historical(lat: float, lon: float, start: date, end: date) -> tuple[pd.DataFrame, CacheMeta]:
+    """Hourly ERA5 reanalysis for [start, end] as a UTC-indexed DataFrame (cached)."""
+    s = get_settings()
+    start, end = validate_date_range(start, end)
+    la, lo = _key(lat, lon)
+
+    async def factory() -> pd.DataFrame:
+        raw = await get_json(
+            s.open_meteo_archive_url,
+            {"latitude": la, "longitude": lo, "start_date": start.isoformat(), "end_date": end.isoformat(),
+             "hourly": ",".join(HIST_VARS), "timezone": "GMT", "wind_speed_unit": "kmh"},
+            provider=PROVIDER,
+        )
+        return hourly_to_frame(raw, HIST_VARS)
+
+    return await cache().fetch(("hist", la, lo, start, end), s.cache_ttl_historical_s, factory)
+
+
+def hourly_to_frame(raw: Any, variables: list[str]) -> pd.DataFrame:
+    """Convert an Open-Meteo hourly JSON block to a DataFrame indexed by tz-naive UTC timestamps."""
+    if isinstance(raw, dict) and raw.get("error"):
+        raise UpstreamError("Open-Meteo returned an error.", details={"reason": str(raw.get("reason"))[:200]})
+    hourly = (raw or {}).get("hourly") if isinstance(raw, dict) else None
+    if not hourly or "time" not in hourly:
+        raise UpstreamError("Open-Meteo returned an unexpected response shape.")
+    n = len(hourly["time"])
+    df = pd.DataFrame({v: _get(hourly, v, n) for v in variables})
+    df.index = pd.to_datetime(hourly["time"])
+    df.index.name = "time_utc"
+    df = df.apply(pd.to_numeric, errors="coerce").astype("float64")
+    # The archive pads the most recent days with nulls; drop trailing all-null rows.
+    last_valid = df.dropna(how="all").index.max()
+    return df.loc[:last_valid] if pd.notna(last_valid) else df.iloc[0:0]
+
+
+def frame_to_csv(df: pd.DataFrame) -> str:
+    buf = io.StringIO()
+    out = df.copy()
+    out.insert(0, "time_utc", out.index.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    out.to_csv(buf, index=False, float_format="%.2f")
+    return buf.getvalue()
+
+
+async def gather_safe(*aws):
+    """asyncio.gather that returns exceptions instead of raising (used where partial results are fine)."""
+    return await asyncio.gather(*aws, return_exceptions=True)
+
+
+__all__ = [
+    "get_bundle", "current_payload", "forecast_payload", "get_snapshots", "get_historical", "validate_date_range",
+    "hourly_to_frame", "get_ml_history", "frame_to_csv", "recent_humidity_mean", "round_or_none", "cache", "reset_cache",
+]

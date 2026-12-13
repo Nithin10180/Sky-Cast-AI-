@@ -1,0 +1,203 @@
+"""Weather / location / air-quality / system endpoints against the fake upstream (no real network)."""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+Q = {"lat": 12.97, "lon": 77.59}
+
+
+def err(r, status, code):
+    assert r.status_code == status, r.text
+    body = r.json()["error"]
+    assert body["code"] == code and body["message"]
+    return body
+
+
+def test_current_weather_shape_and_units(client):
+    r = client.get("/api/weather/current", params=Q)
+    assert r.status_code == 200
+    j = r.json()
+    cur = j["current"]
+    assert {"temperature_c", "feels_like_c", "humidity_pct", "pressure_hpa", "wind_speed_kmh", "wind_direction_compass", "uv_index", "weather"} <= set(cur)
+    assert -60 < cur["temperature_c"] < 60 and 0 <= cur["humidity_pct"] <= 100
+    assert j["location"]["timezone"] == "Asia/Kolkata" and j["location"]["utc_offset_seconds"] == 19800
+    assert "Open-Meteo" in j["meta"]["attribution"] and j["meta"]["stale"] is False and "scene" in j
+    assert r.headers["Cache-Control"] == "no-store"
+
+
+def test_second_call_is_served_from_cache_and_refresh_respects_the_quota_guard(client):
+    assert client.get("/api/weather/current", params=Q).json()["meta"]["cached"] is False
+    assert client.get("/api/weather/current", params=Q).json()["meta"]["cached"] is True
+    assert client.get("/api/weather/current", params={**Q, "refresh": True}).json()["meta"]["cached"] is True  # < 60 s old: protected
+
+
+def test_forecast_is_labelled_external_and_respects_hours(client):
+    j = client.get("/api/weather/forecast", params={**Q, "hours": 5}).json()
+    assert len(j["hourly"]) == 5 and len(j["daily"]) == 7
+    assert "not a prediction from the SkyCast ML models" in j["label"]
+    assert all(0 <= h["precipitation_probability_pct"] <= 100 for h in j["hourly"])
+    assert client.get("/api/weather/forecast", params={**Q, "hours": 500}).status_code == 422
+
+
+@pytest.mark.parametrize("params", [{"lat": 91, "lon": 0}, {"lat": -91, "lon": 0}, {"lat": 0, "lon": 181}, {"lat": "nan", "lon": 0},
+                                    {"lat": "inf", "lon": 0}, {"lat": "abc", "lon": 0}, {"lat": 12}, {}])
+def test_bad_coordinates_are_rejected_with_the_error_envelope(client, params):
+    body = err(client.get("/api/weather/current", params=params), 422, "validation_error")
+    assert body["details"]["errors"]
+
+
+def test_map_markers_cover_all_configured_cities(client):
+    j = client.get("/api/weather/map-markers").json()
+    slugs = {m["slug"] for m in j["markers"]}
+    assert {"bengaluru", "hyderabad", "mumbai", "kurnool", "vijayawada", "chennai", "new-delhi", "kolkata", "pune", "ahmedabad"} <= slugs
+    ml = {m["slug"] for m in j["markers"] if m["ml_enabled"]}
+    assert ml == {"bengaluru", "hyderabad", "mumbai", "kurnool", "vijayawada"}  # exactly the five ML cities
+
+
+def test_insights_are_rule_based_with_disclaimer_and_basis(client):
+    j = client.get("/api/insights", params=Q).json()
+    assert j["insights"] and "not official" in j["disclaimer"].lower()
+    for it in j["insights"]:
+        assert it["severity"] in {"info", "notice", "warning"} and it["text"] and it["icon"] and it["category"]
+    assert any(it["basis"] for it in j["insights"]), "insights must cite the numbers they are based on"
+
+
+def test_insights_reflect_thunderstorm_scene(client, scene):
+    scene(code=95)
+    j = client.get("/api/insights", params={"lat": 13.5, "lon": 77.1}).json()  # distinct coords: avoids the 10-min cache
+    assert any("thunder" in it["text"].lower() for it in j["insights"]), [i["id"] for i in j["insights"]]
+
+
+def test_air_quality_shape(client):
+    j = client.get("/api/air-quality", params=Q).json()
+    assert j["available"] and 0 <= j["us_aqi"] <= 500 and j["category"] and j["guidance"]
+    assert {p["key"] for p in j["pollutants"]} >= {"pm2_5", "pm10"} and len(j["trend"]) > 24
+    assert "CAMS" in j["meta"]["attribution"] or "model" in j["meta"]["source"].lower()
+
+
+def test_location_search_and_reverse(client):
+    j = client.get("/api/location/search", params={"q": "hyder"}).json()
+    assert {r["country_code"] for r in j["results"]} == {"IN", "PK"} and j["results"][0]["label"]
+    assert client.get("/api/location/search", params={"q": "zzzzqq"}).json()["results"] == []  # empty, not an error
+    assert client.get("/api/location/search", params={"q": ""}).status_code == 422
+    assert client.get("/api/location/search", params={"q": "x" * 200}).status_code == 422
+    rev = client.get("/api/location/reverse", params=Q).json()
+    assert rev["available"] and rev["city"] == "Bengaluru" and "OpenStreetMap" in rev["attribution"]
+
+
+def test_reverse_geocode_is_cached_and_never_stores_precise_input(client):
+    a = client.get("/api/location/reverse", params={"lat": 12.9716, "lon": 77.5946}).json()
+    b = client.get("/api/location/reverse", params={"lat": 12.9701, "lon": 77.5902}).json()  # same ~1 km cell
+    assert a == b
+
+
+# ---- historical -------------------------------------------------------------------------------------------------
+
+def _range(days_back_start: int, days_back_end: int):
+    today = datetime.now(timezone.utc).date()
+    return {"start": (today - timedelta(days=days_back_start)).isoformat(), "end": (today - timedelta(days=days_back_end)).isoformat()}
+
+
+def test_historical_json_and_csv(client):
+    p = {**Q, **_range(30, 10)}
+    j = client.get("/api/weather/historical", params=p).json()
+    assert j["available"] and len(j["daily"]) == 21 and j["summary"]["days"] == 21
+    assert "reanalysis" in j["meta"]["source"].lower() and j["meta"]["timestamps"] == "UTC"
+    assert j["summary"]["min_temperature_c"] <= j["summary"]["mean_temperature_c"] <= j["summary"]["max_temperature_c"]
+    r = client.get("/api/weather/historical", params={**p, "format": "csv"})
+    assert r.headers["content-type"].startswith("text/csv") and "attachment" in r.headers["content-disposition"]
+    assert "reanalysis" in r.headers["x-data-note"].lower()
+    lines = r.text.strip().splitlines()
+    assert lines[0].startswith("time_utc,") and len(lines) == 21 * 24 + 1 and lines[1].split(",")[0].endswith("Z")
+
+
+@pytest.mark.parametrize("back_start,back_end,why", [(5, 20, "end before start"), (400, 10, "range over the limit"), (30, -3, "end in the future / inside archive delay"),
+                                                       (30, 1, "end inside the reanalysis delay")])
+def test_invalid_date_ranges_give_clear_400s(client, back_start, back_end, why):
+    body = err(client.get("/api/weather/historical", params={**Q, **_range(back_start, back_end)}), 400, "invalid_date_range")
+    assert body["message"], why
+
+
+def test_date_before_dataset_start_and_malformed_dates(client):
+    err(client.get("/api/weather/historical", params={**Q, "start": "1950-01-01", "end": "1950-01-05"}), 400, "invalid_date_range")
+    assert client.get("/api/weather/historical", params={**Q, "start": "not-a-date", "end": "2020-01-01"}).status_code == 422
+    assert client.get("/api/weather/historical", params={**Q, **_range(30, 10), "format": "xml"}).status_code == 422
+
+
+# ---- failure handling --------------------------------------------------------------------------------------------
+
+def test_upstream_outage_returns_a_clean_502_not_a_traceback(client, scene):
+    scene(fail=True)
+    body = err(client.get("/api/weather/current", params={"lat": 20.1, "lon": 70.1}), 502, "upstream_error")
+    assert "Traceback" not in str(body) and "File \"" not in str(body)
+
+
+def test_quota_exhaustion_is_a_503_with_retry_after_and_no_retry_storm(client, scene):
+    scene(quota=True)
+    r = client.get("/api/weather/current", params={"lat": 21.1, "lon": 71.1})
+    assert r.status_code == 503 and r.json()["error"]["code"] == "upstream_quota_exceeded"
+    assert "quota" in r.json()["error"]["message"].lower() and int(r.headers.get("retry-after", "0")) >= 1
+
+
+def test_stale_data_is_served_and_flagged_when_upstream_fails_after_a_good_response(client, monkeypatch, scene):
+    import time
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "cache_ttl_weather_s", 0.05)  # fresh window of 50 ms; stale copies live far longer
+    p = {"lat": 22.2, "lon": 72.2}
+    assert client.get("/api/weather/current", params=p).json()["meta"]["stale"] is False
+    time.sleep(0.1)
+    scene(fail=True)
+    r = client.get("/api/weather/current", params=p)
+    assert r.status_code == 200, r.text
+    meta = r.json()["meta"]
+    assert meta["stale"] is True and meta["stale_reason"], "stale data must be labelled, never passed off as fresh"
+    scene(fail=False)
+    time.sleep(0.1)
+    assert client.get("/api/weather/current", params=p).json()["meta"]["stale"] is False  # recovers when upstream does
+
+
+def test_unknown_routes_use_the_error_envelope(client):
+    err(client.get("/api/nope"), 404, "not_found")
+    err(client.post("/api/weather/current"), 405, "method_not_allowed")
+
+
+# ---- system -------------------------------------------------------------------------------------------------------
+
+def test_health_ready_config(client):
+    assert client.get("/api/health").json()["status"] == "ok"
+    r = client.get("/api/ready").json()
+    assert r["status"] == "ready" and r["checks"]["memory_rss_mb"] > 0 and "bengaluru" in r["checks"]["ml_trained_cities"]
+    c = client.get("/api/config").json()
+    assert c["features"]["ml"] is True and c["limits"]["archive_delay_days"] >= 1 and "key" not in str(c).lower()
+
+
+@pytest.mark.parametrize("path", ["/", "/hourly", "/daily", "/lab", "/map", "/analytics", "/performance", "/accuracy", "/air-quality", "/compare", "/about", "/settings"])
+def test_every_page_renders_with_security_headers(client, path):
+    r = client.get(path)
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
+    assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
+    assert "OpenStreetMap" in r.text or path != "/map"
+    assert "<script>" not in r.text.replace("<script src", "")  # no inline script bodies
+
+
+def test_response_never_leaks_exception_details_for_unexpected_errors(client, monkeypatch):
+    from app.services import weather_service as ws
+
+    async def boom(*a, **k):
+        raise RuntimeError("secret-internal-detail /home/app/secret.py")
+
+    monkeypatch.setattr(ws, "get_bundle", boom)
+    from fastapi.testclient import TestClient
+    r = TestClient(client.app, raise_server_exceptions=False).get("/api/weather/current", params={"lat": 23.3, "lon": 73.3})
+    assert r.status_code == 500 and "secret" not in r.text and r.json()["error"]["code"] == "internal_error"
+
+
+def test_location_search_country_code_validation_and_dedup(client):
+    assert client.get("/api/location/search", params={"q": "hyder", "country_code": "123"}).status_code == 422
+    assert client.get("/api/location/search", params={"q": "hyder", "country_code": "IN"}).status_code == 200
+    from app.services.geocoding_service import _label, _rank_key
+    assert _label({"name": "Hyderabad", "admin1": "Telangana", "admin2": "Hyderabad", "country": "India"}) == "Hyderabad, Telangana, India"
+    assert _label({"name": "Newark", "admin1": "New Jersey", "admin2": "New Jersey", "country": "United States"}) == "Newark, New Jersey, United States"
+    assert _rank_key({"name": "Newark", "feature_code": "PPLA", "population": 300000}, "newark") > _rank_key({"name": "Newark Settlement", "feature_code": "PPL", "population": 200}, "newark")
