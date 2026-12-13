@@ -31,7 +31,7 @@ def test_every_external_host_in_the_code_has_a_row_in_costs_md():
             continue
         hosts |= set(re.findall(r"https?://([a-z0-9.\-*{}]+)", p.read_text(encoding="utf-8").lower()))
     ignore = ("127.0.0.1", "localhost", "www.w3.org", "example.com", "example.invalid", "openapi.vercel.sh")
-    families = {"open-meteo.com": "open-meteo", "openstreetmap.org": "openstreetmap", "github.com": "github"}
+    families = {"open-meteo.com": "open-meteo", "met.no": "met norway", "openstreetmap.org": "openstreetmap", "github.com": "github"}
     for h in sorted(hosts):
         if h.startswith(ignore):
             continue

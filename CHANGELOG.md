@@ -2,6 +2,19 @@
 
 All notable changes in the local workspace are recorded below.
 
+## [Production Open-Meteo 429 Cooldown & MET Norway Fallback Fix] — 2026-12-13 (`feat/intelligence-hub`)
+
+### Fixed & Improved
+- **Confirmed & Resolved Production `HTTP 429` Quota Outages on Render Free ([`app/http.py`](app/http.py), [`app/services/weather_service.py`](app/services/weather_service.py), [`app/services/metno_service.py`](app/services/metno_service.py), [`app/config.py`](app/config.py)):**
+  - Live probes on `https://sky-cast-ai.onrender.com/` confirmed `/api/weather/current`, `/forecast`, `/map-markers`, `/insights`, and `/predict` hit Open-Meteo HTTP `429` (`Retry-After: 3600`) on Render Singapore's shared outbound NAT IP (`api.open-meteo.com/v1/forecast`), while `/api/air-quality`, `/api/location/search`, and `/api/weather/historical` returned `200 OK`.
+  - Added per-host `UpstreamQuotaError` circuit-breaker cooldown (`UPSTREAM_COOLDOWN_MAX_S=300`) so subsequent requests skip doomed Open-Meteo probes cleanly while reusing cached/stale bundles.
+  - Separated live bundle history (`BUNDLE_PAST_DAYS=1`) from ML inference history (`ML_PAST_DAYS=8` on `timezone=GMT`, cached `30 min`), reducing dashboard Open-Meteo call weight while preserving 168 h lag ML accuracy.
+  - Added keyless, CC BY 4.0 **MET Norway Locationforecast 2.0** (`ENABLE_MET_NO_FALLBACK=true`) automatic fallback with descriptive `User-Agent`, `30 min` cache reuse, bounded concurrency (`Semaphore(4)`), honest `None` for unavailable fields, and exact local timezone conversion (`cities.json` + optional `tz` parameter).
+- **Frontend Request Deduplication & Session Fallback ([`app/static/js/core/api.js`](app/static/js/core/api.js), [`app/static/js/core/shell.js`](app/static/js/core/shell.js), [`app/static/js/pages/overview.js`](app/static/js/pages/overview.js), [`app/static/js/pages/hourly.js`](app/static/js/pages/hourly.js), [`app/static/js/pages/daily.js`](app/static/js/pages/daily.js), [`app/static/js/pages/intelligence.js`](app/static/js/pages/intelligence.js)):**
+  - Added `sessionStorage` stale-weather fallback on transient 503/network failures (`meta.stale=true`), skipped redundant `quietScene()` fetches when same-location scene is `< 10 min` old, serialized `overview.js` insights after `cur`/`fc`/`mlDone` settle, and surfaced fallback attribution cleanly in the hero card, footer, and `About`.
+- **Tests & Cost Registry ([`tests/fake_upstream.py`](tests/fake_upstream.py), [`tests/test_api_weather.py`](tests/test_api_weather.py), [`tests/test_docs.py`](tests/test_docs.py), [`COSTS.md`](COSTS.md)):**
+  - Added mock `/metno` upstream and 3 regression tests (`237 passed, 3 skipped` offline; `3 passed, 237 deselected` live Open-Meteo) plus real live verification against `api.met.no`.
+
 ## [Pre-Deployment Verification, GitHub Sync & Hosting Audit] — 2026-12-13 (`feat/intelligence-hub`)
 
 ### Verified & Updated

@@ -16,8 +16,12 @@ const hourlyBox = chartBox("#chart-hourly");
 const UV = (v) => (v < 3 ? "Low" : v < 6 ? "Moderate" : v < 8 ? "High" : v < 11 ? "Very high" : "Extreme");
 
 function renderHero(d) {
-  const c = d.current, w = c.weather, el = $("#hero");
+  const c = d.current, w = c.weather, el = $("#hero"), m = d.meta || {};
   const temp = isNum(c.temperature_c) ? Math.round(toTemp(c.temperature_c)) : null;
+  const badge = m.stale ? `<span class="badge warn">Cached copy</span>`
+    : m.fallback ? `<span class="badge warn">Fallback provider</span>`
+      : `<span class="badge provider">Live provider data</span>`;
+  const srcText = m.fallback ? "MET Norway (CC BY 4.0 fallback; Open-Meteo quota paused)" : "Open-Meteo";
   setHtml(el, `
     <div class="hero-main">
       <div class="hero-place"><h1>${esc(placeLabel(state.location))}</h1><p class="hero-time">${esc(fmtFullLocal(c.time))}</p></div>
@@ -29,7 +33,7 @@ function renderHero(d) {
         <div class="fact">${ico("sunset")}<div><b class="num">${c.sunset ? fmtClock(c.sunset) : "Unavailable"}</b><span>Sunset</span></div></div>
         <div class="fact">${ico("sun-moon")}<div><b class="num">${fmtDuration(c.daylight_hours)}</b><span>Daylight</span></div></div>
       </div>
-      <div class="hero-sources"><span class="badge provider">Live provider data</span><span>Observed ${esc(fmtClock(c.time))} local time. Source: Open-Meteo.</span></div>
+      <div class="hero-sources">${badge}<span>Observed ${esc(fmtClock(c.time))} local time. Source: ${esc(srcText)}.</span></div>
     </div>
     <div class="hero-art" aria-hidden="true">${ico(w.icon, "big-icon")}</div>`);
 }
@@ -86,7 +90,7 @@ function renderDaily(fc) {
 }
 
 /* ---------- ML card ---------- */
-async function loadML(loc, ctx) {
+async function loadML(loc, ctx, curPromise = null) {
   const el = $("#ml-card"); setHtml(el, skeleton.block(190));
   try {
     const sup = await api("/api/predict/support", { params: { lat: loc.lat, lon: loc.lon }, signal: ctx.signal });
@@ -102,7 +106,17 @@ async function loadML(loc, ctx) {
     }
     const res = await api("/api/predict", { method: "POST", signal: ctx.signal, body: { latitude: loc.lat, longitude: loc.lon, models: ["random_forest"], track: false } });
     last.ml = res; renderML(res);
-  } catch (err) { showError(el, err, () => loadML(loc, ctx)); }
+  } catch (err) {
+    const curOk = last.current || (curPromise ? await curPromise.catch(() => null) : null);
+    if (err && err.code === "upstream_quota_exceeded" && curOk) {
+      setHtml(el, `<div class="state">${ico("triangle-alert")}<h3>Live ML inputs rate limited</h3>
+        <p>Live ML temperature predictions need Open-Meteo's 168 h hourly history, whose free quota is temporarily paused on this host. Live weather continues above via fallback/cache; <a href="/performance">saved model benchmarks</a> remain available.</p>
+        <button class="btn small" type="button" data-action="retry-ml">Try again</button></div>`);
+      $('[data-action="retry-ml"]', el)?.addEventListener("click", () => loadML(loc, ctx), { once: true });
+      return;
+    }
+    showError(el, err, () => loadML(loc, ctx));
+  }
 }
 function renderML(res) {
   const el = $("#ml-card");
@@ -115,7 +129,7 @@ function renderML(res) {
 async function loadInsights(loc, ctx) {
   const el = $("#insights-card"); setHtml(el, skeleton.lines(5));
   try {
-    const d = await api("/api/insights", { params: { lat: loc.lat, lon: loc.lon, refresh: ctx.force || undefined }, signal: ctx.signal });
+    const d = await api("/api/insights", { params: { lat: loc.lat, lon: loc.lon, refresh: ctx.force || undefined, tz: loc.timezone || undefined }, signal: ctx.signal });
     setHtml(el, d.insights.length ? `<div class="insights">${d.insights.slice(0, 6).map((i) => `<div class="insight ${i.severity}" data-cat="${esc(i.category)}">${ico(i.icon)}<p>${esc(i.text)}</p></div>`).join("")}</div>
       <p class="xs faint" style="margin-top:12px">${esc(d.disclaimer)}</p>` : emptyState("sparkles", "Nothing notable right now", "Conditions look unremarkable. Insights appear when the data shows something worth mentioning."));
   } catch (err) { showError(el, err, () => loadInsights(loc, ctx)); }
@@ -167,18 +181,21 @@ await boot(async (loc, ctx) => {
   for (const id of ["#tiles"]) setHtml($(id), skeleton.tiles(9));
   setHtml($("#hero"), `<div style="grid-column:1/-1">${skeleton.lines(4)}${skeleton.block(110)}</div>`);
   setHtml($("#daily-list"), skeleton.lines(7));
-  const params = { lat: loc.lat, lon: loc.lon, refresh: ctx.force || undefined };
+  const params = { lat: loc.lat, lon: loc.lon, refresh: ctx.force || undefined, tz: loc.timezone || undefined };
   const cur = api("/api/weather/current", { params, signal: ctx.signal });
   const fc = api("/api/weather/forecast", { params: { ...params, hours: 48 }, signal: ctx.signal });
-  const mlDone = loadML(loc, ctx);
-  loadInsights(loc, ctx); loadAir(loc, ctx);
+  const mlDone = loadML(loc, ctx, cur);
+  loadAir(loc, ctx);
   const [c, f] = await Promise.allSettled([cur, fc]);
   if (c.status === "fulfilled") { last.current = c.value; ctx.report({ meta: c.value.meta, location: c.value.location, scene: c.value.scene, weather: c.value.current }); renderHero(c.value); renderTiles(c.value); }
   else { showError($("#hero"), c.reason, () => ctx.retry?.()); showError($("#tiles"), c.reason); }
   if (f.status === "fulfilled") { last.forecast = f.value; ctx.report({ location: f.value.location }); renderHourly(f.value); renderDaily(f.value); }
   else { if (!isAbort(f.reason)) { showError($("#daily-list"), f.reason); hourlyBox.fail(f.reason, () => ctx.retry?.()); } }
   renderMap(loc);
-  await mlDone; await loadPerf(ctx);
+  await mlDone;
+  if (c.status === "fulfilled" || f.status === "fulfilled") loadInsights(loc, ctx);
+  else if (!isAbort(c.reason)) showError($("#insights-card"), c.reason);
+  await loadPerf(ctx);
 }, { providesScene: true });
 
 on("units", () => { if (last.current) { renderHero(last.current); renderTiles(last.current); refreshMapPin(); } if (last.forecast) { renderHourly(last.forecast); renderDaily(last.forecast); } if (last.ml) renderML(last.ml); });

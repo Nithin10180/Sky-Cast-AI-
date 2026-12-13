@@ -1520,8 +1520,8 @@ boot(async (loc, ctx) => {
   // Only load heavy metrics upfront on hub or ML routes (lazy-load on-demand otherwise)
   const needsMetricsUpfront = ["hub", "adaptive-ai", "trust", "explainable-ai", "scoreboard"].includes(appCtx.view);
   const [cur, fc, sup] = await Promise.allSettled([
-    api("/api/weather/current", { params: { lat: loc.lat, lon: loc.lon, refresh: ctx.force }, signal: ctx.signal }),
-    api("/api/weather/forecast", { params: { lat: loc.lat, lon: loc.lon, hours: 168, refresh: ctx.force }, signal: ctx.signal }),
+    api("/api/weather/current", { params: { lat: loc.lat, lon: loc.lon, refresh: ctx.force, tz: loc.timezone || undefined }, signal: ctx.signal }),
+    api("/api/weather/forecast", { params: { lat: loc.lat, lon: loc.lon, hours: 168, refresh: ctx.force, tz: loc.timezone || undefined }, signal: ctx.signal }),
     api("/api/predict/support", { params: { lat: loc.lat, lon: loc.lon }, signal: ctx.signal }),
   ]);
 

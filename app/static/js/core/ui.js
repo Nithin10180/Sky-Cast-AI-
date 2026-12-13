@@ -39,7 +39,8 @@ export function stateBlock({ icon = "info", title, text = "", action = null }) {
 export function showError(el, err, retry) {
   if (!el || isAbort(err)) return;
   const quota = err && err.code === "upstream_quota_exceeded";
-  const text = quota ? "The free weather data quota is used up for now. Cached data will appear again automatically; try again in a minute."
+  const waitMsg = quota && err.retryAfter >= 120 ? ` Try again in about ${Math.ceil(err.retryAfter / 60)} min.` : " Try again in a minute.";
+  const text = quota ? `The free weather data quota is used up for now. Cached or fallback data will appear automatically when available.${waitMsg}`
     : (err && err.message) || "Something went wrong.";
   setHtml(el, stateBlock({ icon: err && err.isNetwork ? "wifi-off" : "triangle-alert", title: quota ? "Weather data is rate limited" : "Couldn't load this section", text,
     action: retry ? { id: "retry", label: "Try again" } : null }));

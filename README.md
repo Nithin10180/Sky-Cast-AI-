@@ -39,8 +39,8 @@ Full per-city tables, walk-forward CV, and figures live in [docs/RESULTS.md](doc
 
 | Check | Result |
 |---|---|
-| `python -m pytest -ra` (offline fake upstream, `requirements-dev.txt` + `requirements-ml.txt`) | **234 passed, 3 skipped, 0 failed** in `97.33s` (3 skips = opt-in `SKYCAST_LIVE=1` live-API tests) |
-| `$env:SKYCAST_LIVE="1"; python -m pytest -m live -ra` | **3 passed, 234 deselected, 0 failed** in `22.88s` against real Open-Meteo APIs |
+| `python -m pytest -ra` (offline fake upstream, `requirements-dev.txt` + `requirements-ml.txt`) | **237 passed, 3 skipped, 0 failed** (`3` skips = opt-in `SKYCAST_LIVE=1` live-API tests; includes `429` cooldown + MET Norway fallback tests) |
+| `$env:SKYCAST_LIVE="1"; python -m pytest -m live -ra` | **3 passed, 237 deselected, 0 failed** in `18.76s` against real Open-Meteo APIs (plus live MET Norway fallback `10/10` city verification) |
 | `python scripts/live_smoke_test.py` | **6/6 PASS** (`health`, `search`, `current`, `forecast`, `air quality`, `map markers`, prior baseline pass) |
 | `python -m pip check` · `compileall` · `node --check` · `artifacts/manifest.json` SHA-256 check | All passed (`0` broken dependencies, `0` JS errors, **100/100** estimators & 10 metadata JSONs SHA-256 verified) |
 | Pre-deploy browser QA across all 13 pages + `/intelligence` + 12 `/intelligence/*` (`http://localhost:8000`) | `0` console errors, `0` HTTP `>=400` responses, desktop `1440x900` + mobile `390x844` / `360x800` verified, resting RSS `56.0–62.1 MB` / active post-ML RSS `179.1 MB` (prior concurrent peak `238.7 MB`) |
@@ -207,6 +207,6 @@ data sources, resume/interview notes · `AGENTS.md` rules for AI coding agents �
 ## Licence and attribution
 
 MIT (see [LICENSE](LICENSE)). Weather, air-quality and geocoding data by [Open-Meteo.com](https://open-meteo.com/)
-(CC BY 4.0); ERA5 contains modified Copernicus Climate Change Service information; maps and place names ©
+(CC BY 4.0) with free forecast fallback by [MET Norway](https://api.met.no/) (CC BY 4.0); ERA5 contains modified Copernicus Climate Change Service information; maps and place names ©
 [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Bundled: Chart.js (MIT), Lucide (ISC),
 Leaflet (BSD-2), Fraunces and Instrument Sans (SIL OFL 1.1).

@@ -19,7 +19,9 @@ from fastapi import FastAPI, Query
 from fastapi.responses import JSONResponse
 
 app = FastAPI(title="Fake upstream APIs (tests only)")
-STATE = {"code": 2, "is_day": None, "fail": False, "quota": False}
+STATE = {"code": 2, "is_day": None, "fail": False, "quota": False, "om_quota_only": False}
+COUNTS = {"forecast": 0, "metno": 0}
+LAST_FORECAST_PARAMS: dict = {}
 TZ_OFFSET = 19800  # Asia/Kolkata; every fake place uses it
 
 PLACES = [
@@ -125,20 +127,72 @@ def _split(v: str | None) -> list[str]:
 
 
 @app.get("/__scene")
-def set_scene(code: int = 2, is_day: int | None = None, fail: bool = False, quota: bool = False):
-    STATE.update(code=code, is_day=is_day, fail=fail, quota=quota)
+def set_scene(code: int = 2, is_day: int | None = None, fail: bool = False, quota: bool = False, om_quota_only: bool = False):
+    STATE.update(code=code, is_day=is_day, fail=fail, quota=quota, om_quota_only=om_quota_only)
+    COUNTS["forecast"] = 0
+    COUNTS["metno"] = 0
     return STATE
+
+
+@app.get("/__counts")
+def get_counts():
+    return {**COUNTS, "last_forecast_params": LAST_FORECAST_PARAMS}
 
 
 @app.get("/v1/forecast")
 def forecast(latitude: str, longitude: str, current: str = "", hourly: str = "", daily: str = "", past_days: int = 0, forecast_days: int = 7, timezone: str = "GMT"):
+    COUNTS["forecast"] += 1
+    LAST_FORECAST_PARAMS.clear()
+    LAST_FORECAST_PARAMS.update(past_days=past_days, forecast_days=forecast_days, timezone=timezone)
     if STATE["fail"]:
         return JSONResponse({"error": True, "reason": "fake outage"}, status_code=500)
-    if STATE["quota"]:
+    if STATE["quota"] or STATE["om_quota_only"]:
         return JSONResponse({"error": True, "reason": "Daily API request limit exceeded."}, status_code=429, headers={"Retry-After": "30"})
     lats, lons = [float(x) for x in latitude.split(",")], [float(x) for x in longitude.split(",")]
     items = [_forecast_one(a, b, _split(current), _split(hourly), _split(daily), past_days, forecast_days, timezone) for a, b in zip(lats, lons)]
     return items if len(items) > 1 else items[0]
+
+
+@app.get("/metno")
+def metno(lat: float, lon: float):
+    COUNTS["metno"] += 1
+    if STATE["fail"]:
+        return JSONResponse({"error": True, "reason": "fake metno outage"}, status_code=500)
+    if STATE["quota"]:
+        return JSONResponse({"error": True, "reason": "fake metno rate limit"}, status_code=429, headers={"Retry-After": "30"})
+    now_utc = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    times = [now_utc + timedelta(hours=i) for i in range(60)]
+    local_times = [(t + timedelta(seconds=TZ_OFFSET)).replace(tzinfo=None) for t in times]
+    s = _series(lat, lon, local_times)
+    ts = []
+    for i, utc_t in enumerate(times):
+        sym = "partlycloudy_day" if s["is_day"][i] else "partlycloudy_night"
+        ts.append({
+            "time": utc_t.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "data": {
+                "instant": {"details": {
+                    "air_temperature": s["temperature_2m"][i],
+                    "apparent_air_temperature": s["apparent_temperature"][i],
+                    "relative_humidity": s["relative_humidity_2m"][i],
+                    "dew_point_temperature": s["dew_point_2m"][i],
+                    "air_pressure_at_sea_level": s["pressure_msl"][i],
+                    "cloud_area_fraction": s["cloud_cover"][i],
+                    "wind_speed": round(s["wind_speed_10m"][i] / 3.6, 2),
+                    "wind_speed_of_gust": round(s["wind_gusts_10m"][i] / 3.6, 2),
+                    "wind_from_direction": s["wind_direction_10m"][i],
+                    "ultraviolet_index_clear_sky": s["uv_index"][i],
+                }},
+                "next_1_hours": {
+                    "summary": {"symbol_code": sym},
+                    "details": {"precipitation_amount": s["precipitation"][i], "probability_of_precipitation": s["precipitation_probability"][i]},
+                },
+                "next_6_hours": {
+                    "summary": {"symbol_code": sym},
+                    "details": {"air_temperature_max": s["temperature_2m"][i] + 1.0, "air_temperature_min": s["temperature_2m"][i] - 1.0},
+                },
+            },
+        })
+    return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat, 900]}, "properties": {"timeseries": ts}}
 
 
 @app.get("/v1/archive")

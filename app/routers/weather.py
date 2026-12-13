@@ -22,15 +22,15 @@ router = APIRouter(prefix="/api", tags=["weather"], dependencies=rate_limited,
                    responses={502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}})
 
 
-@router.get("/weather/current", summary="Current conditions (live, from Open-Meteo)")
-async def current(c: tuple[float, float] = Depends(coords), refresh: bool = Query(False, description="Bypass the cache (at most once per minute per place)")) -> dict:
-    bundle, meta = await ws.get_bundle(*c, refresh=refresh)
+@router.get("/weather/current", summary="Current conditions (live, from Open-Meteo or MET Norway fallback)")
+async def current(c: tuple[float, float] = Depends(coords), refresh: bool = Query(False, description="Bypass the cache (at most once per minute per place)"), tz: str | None = Query(None, max_length=64)) -> dict:
+    bundle, meta = await ws.get_bundle(*c, refresh=refresh, tz_hint=tz)
     return ws.current_payload(bundle, meta)
 
 
 @router.get("/weather/forecast", summary="External provider forecast: hourly and daily (NOT the ML model)")
-async def forecast(c: tuple[float, float] = Depends(coords), hours: int = Query(48, ge=1, le=168), refresh: bool = False) -> dict:
-    bundle, meta = await ws.get_bundle(*c, refresh=refresh)
+async def forecast(c: tuple[float, float] = Depends(coords), hours: int = Query(48, ge=1, le=168), refresh: bool = False, tz: str | None = Query(None, max_length=64)) -> dict:
+    bundle, meta = await ws.get_bundle(*c, refresh=refresh, tz_hint=tz)
     return ws.forecast_payload(bundle, meta, hours=hours)
 
 
@@ -64,13 +64,16 @@ async def map_markers() -> dict:
     snaps, meta = await ws.get_snapshots([(c.latitude, c.longitude) for c in cities])
     markers = [{"slug": c.slug, "name": c.name, "state": c.state, "country": c.country, "latitude": c.latitude,
                 "longitude": c.longitude, "ml_enabled": c.ml_enabled, **s} for c, s in zip(cities, snaps)]
-    return {"markers": markers, "meta": {"source": "Open-Meteo", "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)",
-                                         "cached": meta.cached, "stale": meta.stale}}
+    is_fallback = bool(meta.stale_reason and "MET Norway" in meta.stale_reason)
+    return {"markers": markers, "meta": {
+        "source": "MET Norway Locationforecast 2.0 (fallback)" if is_fallback else "Open-Meteo",
+        "attribution": "Weather data by MET Norway (CC BY 4.0)" if is_fallback else "Weather data by Open-Meteo.com (CC BY 4.0)",
+        "cached": meta.cached, "stale": meta.stale, "fallback": is_fallback}}
 
 
 @router.get("/insights", summary="Rule-based, data-driven weather insights (informational, not official warnings)")
-async def insights(c: tuple[float, float] = Depends(coords), include_ml: bool = True, refresh: bool = False) -> dict:
-    bundle, meta = await ws.get_bundle(*c, refresh=refresh)
+async def insights(c: tuple[float, float] = Depends(coords), include_ml: bool = True, refresh: bool = False, tz: str | None = Query(None, max_length=64)) -> dict:
+    bundle, meta = await ws.get_bundle(*c, refresh=refresh, tz_hint=tz)
     cur = ws.current_payload(bundle, meta)
     fc = ws.forecast_payload(bundle, meta, hours=24)
 

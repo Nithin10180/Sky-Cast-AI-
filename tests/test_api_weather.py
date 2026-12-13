@@ -224,3 +224,54 @@ def test_location_search_country_code_validation_and_dedup(client):
     assert _label({"name": "Hyderabad", "admin1": "Telangana", "admin2": "Hyderabad", "country": "India"}) == "Hyderabad, Telangana, India"
     assert _label({"name": "Newark", "admin1": "New Jersey", "admin2": "New Jersey", "country": "United States"}) == "Newark, New Jersey, United States"
     assert _rank_key({"name": "Newark", "feature_code": "PPLA", "population": 300000}, "newark") > _rank_key({"name": "Newark Settlement", "feature_code": "PPL", "population": 200}, "newark")
+
+
+def test_live_bundle_uses_lightweight_past_days_while_ml_keeps_full_history(client, upstream):
+    import httpx
+    assert client.get("/api/weather/current", params=Q).status_code == 200
+    c1 = httpx.get(f"{upstream}/__counts", timeout=5).json()
+    assert c1["last_forecast_params"]["past_days"] == 1
+    p = client.post("/api/predict", json={"latitude": 12.97, "longitude": 77.59, "models": ["random_forest"], "horizons": [1], "track": False})
+    assert p.status_code == 200
+    c2 = httpx.get(f"{upstream}/__counts", timeout=5).json()
+    assert c2["last_forecast_params"]["past_days"] == 8 and c2["last_forecast_params"]["timezone"] == "GMT"
+
+
+def test_open_meteo_quota_triggers_cooldown_and_metno_fallback(client, scene, upstream):
+    import httpx
+    scene(om_quota_only=True)
+    cur = client.get("/api/weather/current", params=Q)
+    assert cur.status_code == 200, cur.text
+    jc = cur.json()
+    assert jc["meta"]["fallback"] is True and "MET Norway" in jc["meta"]["attribution"]
+    assert jc["location"]["timezone"] == "Asia/Kolkata" and jc["location"]["utc_offset_seconds"] == 19800
+    assert -60 < jc["current"]["temperature_c"] < 60
+
+    fc = client.get("/api/weather/forecast", params={**Q, "hours": 48})
+    ins = client.get("/api/insights", params=Q)
+    lon = client.get("/api/weather/current", params={"lat": 51.51, "lon": -0.13, "tz": "Europe/London"})
+    mk = client.get("/api/weather/map-markers")
+    assert all(r.status_code == 200 for r in (fc, ins, lon, mk))
+    assert len(fc.json()["hourly"]) == 48 and len(fc.json()["daily"]) >= 1
+    assert lon.json()["location"]["timezone"] == "Europe/London"
+    assert len(mk.json()["markers"]) == 10 and "MET Norway" in mk.json()["meta"]["attribution"]
+
+    counts = httpx.get(f"{upstream}/__counts", timeout=5).json()
+    assert counts["forecast"] == 1, f"host cooldown should stop repeated 429 probes to Open-Meteo, got {counts}"
+
+
+def test_metno_symbol_mapping_and_unavailable_fields_stay_honest():
+    from app.services.metno_service import parse_metno_bundle, symbol_to_wmo
+    assert symbol_to_wmo("clearsky_day") == (0, 1)
+    assert symbol_to_wmo("heavyrainshowers_night") == (82, 0)
+    assert symbol_to_wmo("rainandthunder") == (95, None)
+    sample = {
+        "geometry": {"coordinates": [77.59, 12.97, 900]},
+        "properties": {"timeseries": [{
+            "time": "2026-12-13T17:00:00Z",
+            "data": {"instant": {"details": {"air_temperature": 22.0, "relative_humidity": 60, "wind_speed": 3.0}}},
+        }]},
+    }
+    b = parse_metno_bundle(sample, 12.97, 77.59)
+    assert b["current"]["wind_speed_10m"] == 10.8
+    assert b["hourly"]["visibility"][0] is None and b["daily"]["sunrise"][0] is None

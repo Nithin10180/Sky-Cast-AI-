@@ -25,7 +25,7 @@ export async function boot(load, { needsLocation = true, providesScene = false }
     fresh: $("#loc-fresh"), fav: $("#fav-btn"), bar: $("#locbar"),
     previewPill: $("#preview-pill"), previewLabel: $("#preview-label"), previewExit: $("#preview-exit"),
   };
-  let place = { offset: null, timezone: null, fetchedAt: null, stale: false };
+  let place = { offset: null, timezone: null, fetchedAt: null, stale: false, fallback: false };
   let liveAtmosphere = storage.ss.get("skycast.scene", null) || { scene: "sunny", weather: {} };
   let abort = null, seq = 0, lastRun = 0;
 
@@ -92,18 +92,23 @@ export async function boot(load, { needsLocation = true, providesScene = false }
     if (!place.fetchedAt) { els.fresh.hidden = true; return; }
     els.fresh.hidden = false;
     els.fresh.className = `badge ${place.stale ? "warn" : "ok"}`;
-    els.fresh.textContent = place.stale ? `Cached data from ${timeAgo(place.fetchedAt)}` : `Updated ${timeAgo(place.fetchedAt)}`;
+    els.fresh.textContent = place.stale
+      ? `Cached data from ${timeAgo(place.fetchedAt)}`
+      : place.fallback
+        ? `Updated ${timeAgo(place.fetchedAt)} (fallback)`
+        : `Updated ${timeAgo(place.fetchedAt)}`;
     const f = $("#footer-updated");
-    if (f) f.textContent = `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(place.fetchedAt))}${place.stale ? " (cached copy)" : ""}`;
+    if (f) f.textContent = `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(place.fetchedAt))}${place.stale ? " (cached copy)" : place.fallback ? " (MET Norway fallback)" : ""}`;
   }
+  const locKey = (l) => (l && typeof l.lat === "number" && typeof l.lon === "number") ? `${l.lat.toFixed(2)},${l.lon.toFixed(2)}` : "";
   const ctx = {
     signal: null, force: false,
     /** Pages call this with the API payload's `meta`, `location`, `scene`, and optional `weather` objects. */
     report({ meta, location, scene, weather } = {}) {
       if (location) { place.offset = location.utc_offset_seconds ?? place.offset; place.timezone = location.timezone || place.timezone; els.tz.textContent = place.timezone ? place.timezone.replace(/_/g, " ") : ""; paintClock(); }
-      if (meta && meta.fetched_at) { place.fetchedAt = meta.fetched_at; place.stale = !!meta.stale; paintFresh(); }
+      if (meta && meta.fetched_at) { place.fetchedAt = meta.fetched_at; place.stale = !!meta.stale; place.fallback = !!meta.fallback; paintFresh(); }
       if (scene) {
-        liveAtmosphere = { scene, weather: weather || {}, location: location || state.location };
+        liveAtmosphere = { scene, weather: weather || {}, location: location || state.location, coordKey: locKey(state.location), fetchedAtMs: Date.now() };
         storage.ss.set("skycast.scene", liveAtmosphere);
         applyAtmosphere();
         syncImmersiveOverlayData();
@@ -120,7 +125,7 @@ export async function boot(load, { needsLocation = true, providesScene = false }
       return;
     }
     if (abort) abort.abort(); abort = new AbortController(); const mine = ++seq;
-    place = { offset: null, timezone: null, fetchedAt: null, stale: false }; paintLocation(); paintClock(); paintFresh(); els.tz.textContent = "";
+    place = { offset: null, timezone: null, fetchedAt: null, stale: false, fallback: false }; paintLocation(); paintClock(); paintFresh(); els.tz.textContent = "";
     ctx.signal = abort.signal; ctx.force = force; lastRun = Date.now();
     const loc = state.location;
     try { await load(loc, ctx); }
@@ -128,11 +133,14 @@ export async function boot(load, { needsLocation = true, providesScene = false }
     if (mine === seq && !providesScene) quietScene(loc, abort.signal, mine);
   }
   async function quietScene(loc, signal, mine) {
+    if (liveAtmosphere?.coordKey === locKey(loc) && liveAtmosphere?.fetchedAtMs && (Date.now() - liveAtmosphere.fetchedAtMs < REFRESH_MS)) {
+      return;  // reuse recent same-location scene from sessionStorage instead of firing an extra weather API call
+    }
     try {
-      const d = await api("/api/weather/current", { params: { lat: loc.lat, lon: loc.lon }, signal });
+      const d = await api("/api/weather/current", { params: { lat: loc.lat, lon: loc.lon, tz: loc.timezone || undefined }, signal });
       if (mine !== seq) return;
       if (d?.scene) {
-        liveAtmosphere = { scene: d.scene, weather: d.current || {}, location: d.location || loc };
+        liveAtmosphere = { scene: d.scene, weather: d.current || {}, location: d.location || loc, coordKey: locKey(loc), fetchedAtMs: Date.now() };
         storage.ss.set("skycast.scene", liveAtmosphere);
         applyAtmosphere();
         syncImmersiveOverlayData();

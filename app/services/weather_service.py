@@ -19,12 +19,15 @@ from ..config import get_settings
 from ..errors import BadRequestError, UpstreamError
 from ..http import get_json
 from ..units import degrees_to_compass, round_or_none
+from . import metno_service as metno
 from .weather_codes import describe, ui_scene
 
 log = logging.getLogger("skycast.weather")
 
 PROVIDER = "Open-Meteo"
-PAST_DAYS = 8  # >= 169 h of history for the 168 h lag feature
+BUNDLE_PAST_DAYS = 1  # only 24 h needed for recent_humidity_mean(); keeps live calls lightweight
+ML_PAST_DAYS = 8      # >= 169 h of UTC history strictly for the 168 h lag feature in ML inference
+PAST_DAYS = ML_PAST_DAYS
 FORECAST_DAYS = 7
 
 CURRENT_VARS = ["temperature_2m", "relative_humidity_2m", "apparent_temperature", "is_day", "precipitation",
@@ -91,8 +94,26 @@ def _check_payload(raw: Any) -> dict:
 REFRESH_MIN_AGE_S = 60  # a manual refresh never hits the provider more than once a minute per place
 
 
-async def get_bundle(lat: float, lon: float, *, refresh: bool = False) -> tuple[dict, CacheMeta]:
-    """Fetch (or reuse) current + hourly + daily data for a coordinate. Returns (bundle, cache meta)."""
+async def _get_metno_bundle(la: float, lo: float, *, tz_hint: str | None = None,
+                            refresh: bool = False) -> tuple[dict, CacheMeta]:
+    s = get_settings()
+
+    async def factory() -> dict:
+        raw = await metno.fetch_metno_raw(la, lo)
+        return metno.parse_metno_bundle(raw, la, lo, tz_hint=tz_hint)
+
+    ttl = max(int(s.cache_ttl_weather_s), 1800)  # obey MET Norway 30-min minimum reuse guideline
+    return await cache().fetch(("metno", la, lo), ttl, factory, refresh_after_s=REFRESH_MIN_AGE_S if refresh else None)
+
+
+async def get_bundle(lat: float, lon: float, *, refresh: bool = False,
+                     tz_hint: str | None = None) -> tuple[dict, CacheMeta]:
+    """Fetch (or reuse) current + hourly + daily data for a coordinate.
+
+    Uses lightweight Open-Meteo `past_days=1` on fresh fetches, falls back to stale cache if
+    present, and falls back to keyless MET Norway Locationforecast 2.0 (CC BY 4.0) if Open-Meteo
+    is rate-limited / unreachable and no cached Open-Meteo copy exists.
+    """
     s = get_settings()
     la, lo = _key(lat, lon)
 
@@ -102,15 +123,24 @@ async def get_bundle(lat: float, lon: float, *, refresh: bool = False) -> tuple[
             {
                 "latitude": la, "longitude": lo, "timezone": "auto",
                 "current": ",".join(CURRENT_VARS), "hourly": ",".join(HOURLY_VARS), "daily": ",".join(DAILY_VARS),
-                "past_days": PAST_DAYS, "forecast_days": FORECAST_DAYS,
+                "past_days": BUNDLE_PAST_DAYS, "forecast_days": FORECAST_DAYS,
                 "wind_speed_unit": "kmh", "temperature_unit": "celsius", "precipitation_unit": "mm",
             },
             provider=PROVIDER,
         )
         return _parse_bundle(_check_payload(raw))
 
-    return await cache().fetch(("bundle", la, lo), s.cache_ttl_weather_s, factory,
-                               refresh_after_s=REFRESH_MIN_AGE_S if refresh else None)
+    try:
+        return await cache().fetch(("bundle", la, lo), s.cache_ttl_weather_s, factory,
+                                   refresh_after_s=REFRESH_MIN_AGE_S if refresh else None)
+    except UpstreamError as om_exc:
+        if not s.enable_met_no_fallback:
+            raise
+        try:
+            log.info("falling back to MET Norway for (%s, %s): %s", la, lo, om_exc.code)
+            return await _get_metno_bundle(la, lo, tz_hint=tz_hint, refresh=refresh)
+        except UpstreamError:
+            raise om_exc
 
 
 def _parse_bundle(raw: dict) -> dict:
@@ -201,7 +231,7 @@ def current_payload(bundle: dict, meta: CacheMeta) -> dict:
         "current": current,
         "scene": scene,
         "unavailable_fields": unavailable,
-        "meta": _meta(meta, current["time"]),
+        "meta": _meta(meta, current["time"], bundle),
     }
 
 
@@ -269,8 +299,8 @@ def forecast_payload(bundle: dict, meta: CacheMeta, hours: int = 48) -> dict:
         "location": bundle["location"],
         "hourly": hourly,
         "daily": daily,
-        "label": "External weather-provider forecast (Open-Meteo), not a prediction from the SkyCast ML models.",
-        "meta": _meta(meta, (bundle.get("current") or {}).get("time")),
+        "label": bundle.get("_forecast_label") or "External weather-provider forecast (Open-Meteo), not a prediction from the SkyCast ML models.",
+        "meta": _meta(meta, (bundle.get("current") or {}).get("time"), bundle),
     }
 
 
@@ -283,15 +313,17 @@ def recent_humidity_mean(bundle: dict, hours: int = 24) -> float | None:
     return round(sum(vals) / len(vals), 1) if len(vals) >= hours // 2 else None
 
 
-def _meta(meta: CacheMeta, observation_time: str | None) -> dict:
+def _meta(meta: CacheMeta, observation_time: str | None, bundle: dict | None = None) -> dict:
+    b = bundle or {}
     return {
-        "source": f"{PROVIDER} forecast API (best-match weather models)",
-        "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)",
+        "source": b.get("_source") or f"{PROVIDER} forecast API (best-match weather models)",
+        "attribution": b.get("_attribution") or "Weather data by Open-Meteo.com (CC BY 4.0)",
         "fetched_at": datetime.fromtimestamp(meta.fetched_at, tz=timezone.utc).isoformat(timespec="seconds"),
         "observation_time_local": observation_time,
         "cached": meta.cached,
         "stale": meta.stale,
         "stale_reason": meta.stale_reason,
+        "fallback": bool(b.get("_fallback", False)),
     }
 
 
@@ -314,13 +346,13 @@ async def get_ml_history(lat: float, lon: float, *, refresh: bool = False) -> tu
     async def factory() -> pd.DataFrame:
         raw = await get_json(
             s.open_meteo_forecast_url,
-            {"latitude": la, "longitude": lo, "timezone": "GMT", "hourly": ",".join(ML_VARS), "past_days": PAST_DAYS,
+            {"latitude": la, "longitude": lo, "timezone": "GMT", "hourly": ",".join(ML_VARS), "past_days": ML_PAST_DAYS,
              "forecast_days": 3, "wind_speed_unit": "kmh", "temperature_unit": "celsius", "precipitation_unit": "mm"},
             provider=PROVIDER)
         df = hourly_to_frame_keep_future(raw, ML_VARS)
         return df
 
-    return await cache().fetch(("mlhist", la, lo), s.cache_ttl_weather_s, factory,
+    return await cache().fetch(("mlhist", la, lo), s.cache_ttl_ml_history_s, factory,
                                refresh_after_s=REFRESH_MIN_AGE_S if refresh else None)
 
 
@@ -341,6 +373,28 @@ def hourly_to_frame_keep_future(raw: Any, variables: list[str]) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 # Multi-location snapshot (map markers, city comparison): ONE upstream call for all places
 # ---------------------------------------------------------------------------
+def _snapshot_from_bundle(bundle: dict) -> dict:
+    cur, dy = bundle.get("current") or {}, bundle.get("daily") or {}
+
+    def first(name: str) -> Any:
+        arr = dy.get(name)
+        return arr[0] if isinstance(arr, list) and arr else None
+
+    return {
+        "timezone": (bundle.get("location") or {}).get("timezone"),
+        "local_time": cur.get("time"),
+        "temperature_c": cur.get("temperature_2m"),
+        "feels_like_c": cur.get("apparent_temperature"),
+        "humidity_pct": cur.get("relative_humidity_2m"),
+        "wind_speed_kmh": cur.get("wind_speed_10m"),
+        "precipitation_mm": cur.get("precipitation"),
+        "weather": describe(cur.get("weather_code"), cur.get("is_day")),
+        "temp_max_c": first("temperature_2m_max"),
+        "temp_min_c": first("temperature_2m_min"),
+        "precipitation_probability_max_pct": first("precipitation_probability_max"),
+    }
+
+
 async def get_snapshots(coords: list[tuple[float, float]]) -> tuple[list[dict], CacheMeta]:
     s = get_settings()
     keys = [_key(la, lo) for la, lo in coords]
@@ -360,7 +414,39 @@ async def get_snapshots(coords: list[tuple[float, float]]) -> tuple[list[dict], 
             raise UpstreamError("Open-Meteo returned an unexpected number of locations.")
         return [_parse_snapshot(_check_snapshot(i)) for i in items]
 
-    return await cache().fetch(("snap", tuple(keys)), s.cache_ttl_weather_s, factory)
+    try:
+        return await cache().fetch(("snap", tuple(keys)), s.cache_ttl_weather_s, factory)
+    except UpstreamError as om_exc:
+        if not s.enable_met_no_fallback:
+            raise
+        sem = asyncio.Semaphore(4)
+
+        async def _one(la: float, lo: float) -> dict | None:
+            async with sem:
+                try:
+                    bundle, _ = await _get_metno_bundle(la, lo)
+                    return _snapshot_from_bundle(bundle)
+                except UpstreamError:
+                    return None
+
+        results = await asyncio.gather(*(_one(la, lo) for la, lo in keys))
+        ok = [r for r in results if r is not None]
+        if not ok:
+            raise om_exc
+        snaps = [
+            r if r is not None else {
+                "timezone": None, "local_time": None, "temperature_c": None, "feels_like_c": None,
+                "humidity_pct": None, "wind_speed_kmh": None, "precipitation_mm": None,
+                "weather": describe(None), "temp_max_c": None, "temp_min_c": None,
+                "precipitation_probability_max_pct": None,
+            }
+            for r in results
+        ]
+        now_wall = datetime.now(timezone.utc).timestamp()
+        return snaps, CacheMeta(
+            cached=False, stale=False, fetched_at=now_wall, age_s=0.0,
+            stale_reason="MET Norway Locationforecast 2.0 (CC BY 4.0 fallback)",
+        )
 
 
 def _check_snapshot(item: Any) -> dict:

@@ -40,17 +40,20 @@ class Settings(BaseSettings):
     open_meteo_geocoding_url: str = "https://geocoding-api.open-meteo.com/v1/search"
     open_meteo_air_quality_url: str = "https://air-quality-api.open-meteo.com/v1/air-quality"
     nominatim_url: str = "https://nominatim.openstreetmap.org/reverse"
+    met_no_forecast_url: str = "https://api.met.no/weatherapi/locationforecast/2.0/complete"
     # Nominatim policy requires an identifying contact. Reverse geocoding stays off
     # until you set this (e.g. "you@example.com" or your GitHub URL).
     nominatim_contact: str = ""
     http_timeout_s: float = 10.0
     http_retries: int = 2
     http_backoff_s: float = 0.4
+    upstream_cooldown_max_s: int = 300  # cap repeated 429 probes while honoring shorter Retry-After
 
     # ---- caching (memory-bounded) ---------------------------------------
     cache_max_entries: int = 48
     cache_stale_ttl_s: int = 6 * 3600  # serve stale data this long if upstream fails
     cache_ttl_weather_s: int = 600
+    cache_ttl_ml_history_s: int = 1800  # hourly UTC inputs advance once/hr; 3h staleness guard protects predictions
     cache_ttl_air_quality_s: int = 1800
     cache_ttl_geocode_s: int = 24 * 3600
     cache_ttl_reverse_s: int = 7 * 24 * 3600
@@ -76,6 +79,7 @@ class Settings(BaseSettings):
     # ---- feature flags ---------------------------------------------------
     enable_tracking: bool = True
     enable_nominatim: bool = True
+    enable_met_no_fallback: bool = True
 
     # ---- web -------------------------------------------------------------
     cors_origins: str = ""  # comma-separated; empty = same-origin only

@@ -56,8 +56,8 @@ segmented($("#metric-seg"), (v) => { metric = v; if (data) renderChart(); });
 await boot(async (loc, ctx) => {
   setHtml($("#day-table"), skeleton.lines(7));
   try {
-    const d = await api("/api/weather/forecast", { params: { lat: loc.lat, lon: loc.lon, hours: 24, refresh: ctx.force || undefined }, signal: ctx.signal });
-    data = d; ctx.report({ meta: d.meta, location: d.location }); renderAll();
+    const d = await api("/api/weather/forecast", { params: { lat: loc.lat, lon: loc.lon, hours: 24, refresh: ctx.force || undefined, tz: loc.timezone || undefined }, signal: ctx.signal });
+    data = d; const h0 = d.hourly && d.hourly[0]; ctx.report({ meta: d.meta, location: d.location, scene: h0?.scene, weather: h0 }); renderAll();
   } catch (err) {
     if (isAbort(err)) return;
     mainBox.fail(err, ctx.retry); $("#day-table").innerHTML = "";
