@@ -115,3 +115,23 @@ def test_weather_experience_and_audio_controls_are_wired():
     wav = audio_dir / "thunderclap.wav"
     assert wav.exists() and wav.read_bytes()[:4] == b"RIFF"
     assert (audio_dir / "LICENSES.md").exists()
+
+
+def test_intelligence_hub_and_pwa_assets_are_wired():
+    import json
+    base = (APP / "templates" / "base.html").read_text(encoding="utf-8")
+    index = (APP / "templates" / "index.html").read_text(encoding="utf-8")
+    intel = (APP / "templates" / "intelligence.html").read_text(encoding="utf-8")
+    assert 'href="/intelligence"' in base and "SkyCast Intelligence" in base
+    for grp in ['data-intel-group="predict"', 'data-intel-group="plan"', 'data-intel-group="explore"', "header-fullscreen-btn", "immersive-stage", "imm-sound-btn", "imm-exit-btn"]:
+        assert grp in base, grp
+    assert 'href="/intelligence"' in index and "Explore Intelligence" in index
+    for el_id in ["intel-hub-view", "intel-feature-view", "intel-cat-tabs", "intel-stats", "stat-models", "stat-cities", "stat-rows", "stat-horizons", "ws-body", "hub-export-pop", "feat-export-pop", "feat-sources"]:
+        assert el_id in intel, el_id
+    for feat in ["adaptive-ai", "trust", "explainable-ai", "scoreboard", "planner", "assistant", "comfort", "packing", "future-replay", "time-machine", "anomalies", "immersive"]:
+        assert f'href="/intelligence/{feat}"' in base and f'href="/intelligence/{feat}"' in intel, feat
+    manifest = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
+    assert manifest["start_url"] == "/" and manifest["icons"]
+    for icon in manifest["icons"]:
+        assert (APP / icon["src"].lstrip("/")).exists()
+    assert (STATIC / "sw.js").exists()

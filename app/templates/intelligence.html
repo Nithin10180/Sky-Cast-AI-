@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% set cur_view = intel_view | default('hub') %}
+{% block title %}{{ intel_title | default('SkyCast Intelligence') }}{% endblock %}
+{% block description %}Beyond the Forecast: adaptive ML predictions, empirical uncertainty trust, explainable feature importance, activity planning, time machine, and future weather replay.{% endblock %}
+{% block content %}
+<div class="stack intel-page" id="intel-root" data-view="{{ cur_view }}">
+  <!-- HUB DISCOVERY VIEW (/intelligence) -->
+  <div class="stack" id="intel-hub-view" {% if cur_view != 'hub' %}hidden{% endif %}>
+    <section class="glass intel-hero" aria-labelledby="h-intel-hero">
+      <div class="intel-hero-main">
+        <span class="badge ml"><i data-lucide="sparkles" class="icon"></i>Beyond the Forecast</span>
+        <h1 id="h-intel-hero">SkyCast Intelligence</h1>
+        <p class="intel-tagline">Experience the weather. Understand the prediction. Plan your day.</p>
+        <p class="small muted">Central discovery hub unifying adaptive ML model selection, empirical trust intervals, transparent activity &amp; comfort planning, weather Q&amp;A, and atmospheric sky replay for <strong id="intel-place">your selected location</strong>.</p>
+        <div class="row" style="margin-top:14px">
+          <a class="btn primary small" href="/intelligence/immersive" id="btn-hub-immersive"><i data-lucide="maximize-2" class="icon"></i>Immersive Weather Mode</a>
+          <div class="export-wrap">
+            <button class="btn small export-toggle" type="button" id="hub-export-btn" aria-expanded="false" aria-controls="hub-export-pop"><i data-lucide="download" class="icon"></i>Export <i data-lucide="chevron-down" class="icon"></i></button>
+            <div class="export-pop" id="hub-export-pop" role="menu" hidden>
+              <button type="button" role="menuitem" data-export="csv"><i data-lucide="file-spreadsheet" class="icon"></i>Download CSV Report</button>
+              <button type="button" role="menuitem" data-export="print"><i data-lucide="printer" class="icon"></i>Print Summary</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="intel-hero-stats" id="intel-stats" aria-label="Intelligence platform verified statistics">
+        <div class="stat-pill"><span class="stat-val num" id="stat-models">—</span><span class="stat-lbl">Trained Models</span></div>
+        <div class="stat-pill"><span class="stat-val num" id="stat-cities">—</span><span class="stat-lbl">ML Supported Cities</span></div>
+        <div class="stat-pill"><span class="stat-val num" id="stat-rows">—</span><span class="stat-lbl">ERA5 Training Records</span></div>
+        <div class="stat-pill"><span class="stat-val num" id="stat-horizons">—</span><span class="stat-lbl">Forecast Horizons</span></div>
+      </div>
+    </section>
+
+    <div class="intel-tabs" id="intel-cat-tabs" role="tablist" aria-label="Filter intelligence categories">
+      <button type="button" class="chip" role="tab" data-cat="all" aria-selected="true" aria-pressed="true">Overview</button>
+      <button type="button" class="chip" role="tab" data-cat="predict" aria-selected="false" aria-pressed="false">Predict &amp; Understand</button>
+      <button type="button" class="chip" role="tab" data-cat="plan" aria-selected="false" aria-pressed="false">Plan Your Day</button>
+      <button type="button" class="chip" role="tab" data-cat="explore" aria-selected="false" aria-pressed="false">Explore Weather</button>
+    </div>
+
+    <section class="intel-section" data-cat-section="predict" aria-labelledby="h-cat-predict">
+      <div class="panel-head"><h2 id="h-cat-predict"><i data-lucide="brain-circuit" class="icon"></i>Predict &amp; Understand</h2><span class="sub">Adaptive model routing, empirical trust &amp; explainability</span></div>
+      <div class="intel-grid">
+        <a class="glass intel-card" href="/intelligence/adaptive-ai" data-feature="adaptive-ai">
+          <div class="intel-card-top"><span class="intel-ico accent-ml"><i data-lucide="cpu" class="icon"></i></span><span class="badge ml" id="badge-adaptive">Live check</span></div>
+          <h3>Adaptive AI</h3>
+          <p class="small muted">Automatically picks the lowest validation-MAE model per city and horizon with clear selection rationale.</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+        <a class="glass intel-card" href="/intelligence/trust" data-feature="trust">
+          <div class="intel-card-top"><span class="intel-ico accent-provider"><i data-lucide="shield-check" class="icon"></i></span><span class="badge provider">80% Interval</span></div>
+          <h3>SkyCast Trust</h3>
+          <p class="small muted">Empirical temperature range bounds, actual historical coverage, calibration sample counts, and skill scores.</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+        <a class="glass intel-card" href="/intelligence/explainable-ai" data-feature="explainable-ai">
+          <div class="intel-card-top"><span class="intel-ico accent-ml"><i data-lucide="bar-chart-3" class="icon"></i></span><span class="badge">37 Features</span></div>
+          <h3>Explainable AI</h3>
+          <p class="small muted">Global lag, rolling &amp; pressure feature importance contrasted against actual live forecast inputs.</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+        <a class="glass intel-card" href="/intelligence/scoreboard" data-feature="scoreboard">
+          <div class="intel-card-top"><span class="intel-ico accent-provider"><i data-lucide="trophy" class="icon"></i></span><span class="badge" id="badge-scoreboard">ERA5 Eval</span></div>
+          <h3>Forecast Scoreboard</h3>
+          <p class="small muted">Filter SkyCast ML, persistence baseline &amp; tracked forecast records across cities, models, and horizons.</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="intel-section" data-cat-section="plan" aria-labelledby="h-cat-plan">
+      <div class="panel-head"><h2 id="h-cat-plan"><i data-lucide="compass" class="icon"></i>Plan Your Day</h2><span class="sub">Rule-based schedules, Q&amp;A, personal comfort &amp; packing</span></div>
+      <div class="intel-grid">
+        <a class="glass intel-card" href="/intelligence/planner" data-feature="planner">
+          <div class="intel-card-top"><span class="intel-ico accent-good"><i data-lucide="footprints" class="icon"></i></span><span class="badge ok">9 Activities</span></div>
+          <h3>Activity Planner</h3>
+          <p class="small muted">Recommended and alternative time windows for walking, running, cycling, photography, laundry &amp; travel.</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+        <a class="glass intel-card" href="/intelligence/assistant" data-feature="assistant">
+          <div class="intel-card-top"><span class="intel-ico accent-provider"><i data-lucide="message-square-text" class="icon"></i></span><span class="badge">Rule-based</span></div>
+          <h3>Weather Assistant</h3>
+          <p class="small muted">Instant deterministic answers about rain, clothing, cool hours, photography, and ML models (no LLM API).</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+        <a class="glass intel-card" href="/intelligence/comfort" data-feature="comfort">
+          <div class="intel-card-top"><span class="intel-ico accent-good"><i data-lucide="sliders-horizontal" class="icon"></i></span><span class="badge">Local Prefs</span></div>
+          <h3>Personal Comfort Score</h3>
+          <p class="small muted">Customize preferred temperature, humidity, rain, wind, and daylight weights in browser storage.</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+        <a class="glass intel-card" href="/intelligence/packing" data-feature="packing">
+          <div class="intel-card-top"><span class="intel-ico accent-ml"><i data-lucide="luggage" class="icon"></i></span><span class="badge">7-Day Range</span></div>
+          <h3>Smart Packing Assistant</h3>
+          <p class="small muted">Pick any destination and trip dates inside forecast coverage for weather-backed gear checklists.</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="intel-section" data-cat-section="explore" aria-labelledby="h-cat-explore">
+      <div class="panel-head"><h2 id="h-cat-explore"><i data-lucide="orbit" class="icon"></i>Explore Weather</h2><span class="sub">Timeline sky replay, ERA5 archive, anomalies &amp; fullscreen</span></div>
+      <div class="intel-grid">
+        <a class="glass intel-card" href="/intelligence/future-replay" data-feature="future-replay">
+          <div class="intel-card-top"><span class="intel-ico accent-provider"><i data-lucide="fast-forward" class="icon"></i></span><span class="badge provider">168h Sky</span></div>
+          <h3>Future Weather Replay</h3>
+          <p class="small muted">Scrub or play upcoming forecast hours with live sunlight, rain, storm lightning, night &amp; snow scenes.</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+        <a class="glass intel-card" href="/intelligence/time-machine" data-feature="time-machine">
+          <div class="intel-card-top"><span class="intel-ico accent-ml"><i data-lucide="history" class="icon"></i></span><span class="badge">ERA5 UTC</span></div>
+          <h3>Weather Time Machine</h3>
+          <p class="small muted">Replay historical hourly ERA5 weather for any past date without altering live weather state.</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+        <a class="glass intel-card" href="/intelligence/anomalies" data-feature="anomalies">
+          <div class="intel-card-top"><span class="intel-ico accent-warn"><i data-lucide="activity" class="icon"></i></span><span class="badge">ERA5 Baseline</span></div>
+          <h3>Weather Anomaly Detection</h3>
+          <p class="small muted">Inspect departures, distributions, z-scores &amp; precipitation shifts vs recent ERA5 seasons.</p>
+          <span class="intel-explore">Explore <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+        <a class="glass intel-card" href="/intelligence/immersive" data-feature="immersive">
+          <div class="intel-card-top"><span class="intel-ico accent-provider"><i data-lucide="maximize-2" class="icon"></i></span><span class="badge">Fullscreen</span></div>
+          <h3>Immersive Weather Mode</h3>
+          <p class="small muted">Full-viewport live sky canvas displaying temperature, local clock, ambient atmosphere &amp; sound control.</p>
+          <span class="intel-explore">Launch <i data-lucide="arrow-right" class="icon"></i></span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- DEDICATED FEATURE VIEW (/intelligence/<slug>) -->
+  <section class="stack" id="intel-feature-view" {% if cur_view == 'hub' %}hidden{% endif %} aria-live="polite">
+    <div class="glass intel-feature-head">
+      <div class="intel-feature-top">
+        <nav class="intel-breadcrumb" aria-label="Breadcrumb">
+          <a href="/intelligence" data-hub-link="true">SkyCast Intelligence</a>
+          <span aria-hidden="true">/</span>
+          <span id="feat-cat">{{ intel_category | default('') }}</span>
+          <span aria-hidden="true">/</span>
+          <strong id="feat-crumb">{{ intel_title | default('') }}</strong>
+        </nav>
+        <div class="row">
+          <a class="btn small ghost" href="/intelligence" id="ws-back" data-hub-link="true"><i data-lucide="arrow-left" class="icon"></i>Back to Intelligence Hub</a>
+          <div class="export-wrap">
+            <button class="btn small export-toggle" type="button" id="feat-export-btn" aria-expanded="false" aria-controls="feat-export-pop"><i data-lucide="download" class="icon"></i>Export <i data-lucide="chevron-down" class="icon"></i></button>
+            <div class="export-pop" id="feat-export-pop" role="menu" hidden>
+              <button type="button" role="menuitem" data-export="csv"><i data-lucide="file-spreadsheet" class="icon"></i>Download CSV Report</button>
+              <button type="button" role="menuitem" data-export="print"><i data-lucide="printer" class="icon"></i>Print Summary</button>
+            </div>
+          </div>
+          <a class="btn small" href="/lab" id="ws-deeplink" hidden>Open full page</a>
+        </div>
+      </div>
+      <div>
+        <h1 class="intel-feature-title" id="ws-title">{{ intel_title | default('SkyCast Intelligence') }}</h1>
+        <p class="small muted" id="ws-subtitle" style="margin-top:4px"></p>
+      </div>
+      <div class="row small muted">
+        <span class="badge" id="feat-place">Selected location: —</span>
+      </div>
+    </div>
+
+    <div class="glass" id="ws-card">
+      <div id="ws-body"></div>
+      <div class="intel-data-footer" id="feat-sources" hidden></div>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -22,11 +22,12 @@ def bs():
 def test_bundle_contains_every_page_static_assets_and_vercel_config(bs, tmp_path):
     out = tmp_path / "dist"
     pages = bs.build(out, "https://skycast-demo.onrender.com")
-    assert len(pages) == 12 and "index.html" in pages and "air-quality.html" in pages and "lab.html" in pages
+    assert len(pages) == 25 and "index.html" in pages and "intelligence.html" in pages and "intelligence/adaptive-ai.html" in pages and "air-quality.html" in pages and "lab.html" in pages
     for p in pages:
         html = (out / p).read_text(encoding="utf-8")
         assert "{{" not in html and "{%" not in html and "/static/js/pages/" in html
     assert (out / "static" / "js" / "pages" / "overview.js").exists() and (out / "static" / "vendor" / "chart.umd.js").exists()
+    assert (out / "sw.js").exists()
     cfg = json.loads((out / "vercel.json").read_text())
     assert cfg["cleanUrls"] is True
     assert cfg["rewrites"] == [{"source": "/api/:path*", "destination": "https://skycast-demo.onrender.com/api/:path*"}]

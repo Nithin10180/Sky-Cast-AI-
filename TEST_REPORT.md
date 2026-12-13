@@ -8,8 +8,8 @@ Environment: Windows (`c:\Users\91934\OneDrive\Desktop\rag_project`), Python `3.
 |---|---|---|---|
 | `.\.venv\Scripts\python.exe -m pip check` | All installed dev + ML packages | **PASS** | `No broken requirements found.` |
 | `.\.venv\Scripts\python.exe -m compileall -q app scripts tests` | Python bytecode compilation | **PASS** | Exit code 0 across `app/`, `scripts/`, `tests/`. |
-| `node --check` | All non-vendor application JS (`app/static/js/**/*.js`) | **PASS** | Exit code 0 including `audio.js`, `background.js`, `store.js`, `shell.js`, `settings.js`, `overview.js`. |
-| `.\.venv\Scripts\python.exe -m pytest -ra` | Offline test suite (local fake upstream) | **216 passed, 3 skipped** | Skips are the 3 live Open-Meteo integration tests (`SKYCAST_LIVE=1`). |
+| `node --check` + Node ESM import check | All non-vendor application JS (`app/static/js/**/*.js`, `app/static/sw.js`) | **PASS** | Exit code 0 including `intelligence_rules.js`, `intelligence.js`, `shell.js`, and `sw.js`. |
+| `.\.venv\Scripts\python.exe -m pytest -ra` | Offline test suite (local fake upstream) | **234 passed, 3 skipped** | Skips are the 3 live Open-Meteo integration tests (`SKYCAST_LIVE=1`). Covers 13 top-level pages + 12 dedicated `/intelligence/*` routes (`25` HTML pages in `build_static.py`), `hours=168` forecast scene/wind, `include_hourly` 14d cap, `val_mae`/`summary`, and PWA manifest/SW. |
 
 > Synthetic vs Real Data Note: Pytest ML unit/API tests (`test_ml_pipeline.py`, `test_api_ml.py`) exercise fast synthetic training pipelines; real model evaluation metrics in [`docs/RESULTS.md`](docs/RESULTS.md) come from offline training on 2 years of real Open-Meteo ERA5 reanalysis data (`2024-12-07` to `2026-12-06` UTC).
 
@@ -35,8 +35,13 @@ Verified against running `http://localhost:8000` (with real local server, Open-M
   - **Heavy Rain:** Verified dark slate sky gradient, wind-slanted 3-depth rainfall streaks, and subtle rain-on-glass droplets.
   - **Thunderstorm:** Verified storm clouds, heavy rain, jagged branching lightning bolt illuminated in blue-white with outer aura, and post-bolt fade.
   - **Clear Night:** Verified midnight navy sky gradient, glowing silver-haloed moon below topbar, twinkling varied stars, and faint night cirrus.
-- **Mobile responsiveness (`390×844` on `/`):**
-  - Layout container/header width measured `375.2 px` (`<= 390 px`), zero horizontal scroll, and topbar controls including `#sound-btn` fit within viewport bounds (`363.2 px` right edge).
+- **Mobile responsiveness (`390×844` on `/` and `/intelligence`):**
+  - Layout container/header width measured `375.2 px` (`<= 390 px`), zero horizontal scroll, off-screen sidebar stays `visibility: hidden` when closed, and topbar controls fit cleanly inside viewport bounds.
+- **SkyCast Intelligence Hub, 3 Expandable Categories & 12 Dedicated Views (`/` → `/intelligence` → `/intelligence/*` at `1440×900` & `390×844`):**
+  - Overview shortcut (`"Go beyond the forecast."` → `/intelligence`) and `SkyCast Intelligence` sidebar entry (`brain-circuit`) with 3 expandable/collapsible nested groups persisted across reload.
+  - Verified `/intelligence` hub shows `#stat-models`: `100`, `#stat-cities`: `5`, `#stat-rows`: `87,600`, `#stat-horizons`: `5`, category tabs filter visible sections exclusively, and no workspace panel renders below cards.
+  - Verified click-through to `/intelligence/adaptive-ai` (breadcrumb, Persistence baseline row, `"ML vs Provider Difference"`, metric switcher + Chart.js `#intel-adaptive-chart`, Export menu, Back/Forward history navigation), direct loading of `/intelligence/trust` (`#intel-trust-chart` horizontal range), `/intelligence/explainable-ai` (`#intel-xai-chart` + expandable details), `/intelligence/scoreboard` (filters + honest pending badge), `/intelligence/planner` (9 activities + spotlight + alternatives + 24h strip + duration), `/intelligence/comfort` (`90/100`), `/intelligence/assistant` (matched + `"Unsupported Topic"`), `/intelligence/packing`, `/intelligence/future-replay` (`.replay-hero-stage` + `Return to Live Weather`), `/intelligence/time-machine` (ERA5 UTC stage + `Return to Live Weather`), and `/intelligence/anomalies` (`#intel-anom-chart` histogram + z-scores + non-normal note).
+  - Verified top header `#header-fullscreen-btn` on `/` opens full-viewport `#immersive-stage` (`x:0, y:0, 1440×900`) with real location/temp/condition/clock, audio enable/mute persistence across `/intelligence/adaptive-ai` → `/intelligence/future-replay` → `/hourly`, `390×844` mobile layout (`375.2px <= 390px`) + nested mobile drawer, `/api/ready` `memory_rss_mb: 199`, `0` console errors, and `0` HTTP `>=400` responses.
 
 ## 4. Known Untested / External Items
 - **Docker build/run:** Docker Desktop engine was not running locally during verification.

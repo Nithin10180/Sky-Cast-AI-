@@ -7,6 +7,7 @@
   <meta name="description" content="{% block description %}Live weather with machine learning temperature forecasts, historical analytics and transparent model evaluation.{% endblock %}">
   <meta name="theme-color" content="#0a1428">
   <link rel="icon" href="/static/assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/static/manifest.webmanifest">
   <script src="/static/js/theme-init.js"></script>
   <link rel="stylesheet" href="/static/css/app.css?v={{ asset_v | default(version) }}">
   <link rel="stylesheet" href="/static/css/scenes.css?v={{ asset_v | default(version) }}">
@@ -34,7 +35,52 @@
         <a href="/map" {% if active == 'map' %}aria-current="page"{% endif %}><i data-lucide="map" class="icon"></i><span>Weather map</span></a>
         <a href="/air-quality" {% if active == 'air' %}aria-current="page"{% endif %}><i data-lucide="waves" class="icon"></i><span>Air quality</span></a>
         <a href="/compare" {% if active == 'compare' %}aria-current="page"{% endif %}><i data-lucide="scale" class="icon"></i><span>City comparison</span></a>
-        <div class="nav-group">Machine learning</div>
+        <div class="nav-group">Intelligence &amp; ML</div>
+        <a href="/intelligence" {% if active == 'intelligence' and (intel_view | default('hub')) == 'hub' %}aria-current="page"{% endif %}{% if active == 'intelligence' and (intel_view | default('hub')) != 'hub' %} data-parent-active="true"{% endif %}><i data-lucide="brain-circuit" class="icon"></i><span>SkyCast Intelligence</span></a>
+        <div class="nav-intel-tree" id="intel-tree" aria-label="SkyCast Intelligence sections">
+          <div class="intel-tree-group" data-intel-group="predict" data-open="{{ 'true' if intel_category == 'Predict & Understand' else 'false' }}">
+            <button type="button" class="intel-tree-toggle" aria-expanded="{{ 'true' if intel_category == 'Predict & Understand' else 'false' }}">
+              <span class="intel-tree-lbl"><i data-lucide="sparkles" class="icon"></i><span>Predict &amp; Understand</span></span>
+              <i data-lucide="chevron-right" class="icon chev"></i>
+            </button>
+            <div class="intel-tree-panel">
+              <div class="intel-tree-links">
+                <a href="/intelligence/adaptive-ai" data-intel-nav="adaptive-ai" {% if intel_view == 'adaptive-ai' %}aria-current="page"{% endif %}><i data-lucide="cpu" class="icon"></i><span>Adaptive AI</span></a>
+                <a href="/intelligence/trust" data-intel-nav="trust" {% if intel_view == 'trust' %}aria-current="page"{% endif %}><i data-lucide="shield-check" class="icon"></i><span>SkyCast Trust</span></a>
+                <a href="/intelligence/explainable-ai" data-intel-nav="explainable-ai" {% if intel_view == 'explainable-ai' %}aria-current="page"{% endif %}><i data-lucide="bar-chart-3" class="icon"></i><span>Explainable AI</span></a>
+                <a href="/intelligence/scoreboard" data-intel-nav="scoreboard" {% if intel_view == 'scoreboard' %}aria-current="page"{% endif %}><i data-lucide="trophy" class="icon"></i><span>Forecast Scoreboard</span></a>
+              </div>
+            </div>
+          </div>
+          <div class="intel-tree-group" data-intel-group="plan" data-open="{{ 'true' if intel_category == 'Plan Your Day' else 'false' }}">
+            <button type="button" class="intel-tree-toggle" aria-expanded="{{ 'true' if intel_category == 'Plan Your Day' else 'false' }}">
+              <span class="intel-tree-lbl"><i data-lucide="compass" class="icon"></i><span>Plan Your Day</span></span>
+              <i data-lucide="chevron-right" class="icon chev"></i>
+            </button>
+            <div class="intel-tree-panel">
+              <div class="intel-tree-links">
+                <a href="/intelligence/planner" data-intel-nav="planner" {% if intel_view == 'planner' %}aria-current="page"{% endif %}><i data-lucide="footprints" class="icon"></i><span>Activity Planner</span></a>
+                <a href="/intelligence/assistant" data-intel-nav="assistant" {% if intel_view == 'assistant' %}aria-current="page"{% endif %}><i data-lucide="message-square-text" class="icon"></i><span>Weather Assistant</span></a>
+                <a href="/intelligence/comfort" data-intel-nav="comfort" {% if intel_view == 'comfort' %}aria-current="page"{% endif %}><i data-lucide="sliders-horizontal" class="icon"></i><span>Personal Comfort Score</span></a>
+                <a href="/intelligence/packing" data-intel-nav="packing" {% if intel_view == 'packing' %}aria-current="page"{% endif %}><i data-lucide="luggage" class="icon"></i><span>Smart Packing Assistant</span></a>
+              </div>
+            </div>
+          </div>
+          <div class="intel-tree-group" data-intel-group="explore" data-open="{{ 'true' if intel_category == 'Explore Weather' else 'false' }}">
+            <button type="button" class="intel-tree-toggle" aria-expanded="{{ 'true' if intel_category == 'Explore Weather' else 'false' }}">
+              <span class="intel-tree-lbl"><i data-lucide="orbit" class="icon"></i><span>Explore Weather</span></span>
+              <i data-lucide="chevron-right" class="icon chev"></i>
+            </button>
+            <div class="intel-tree-panel">
+              <div class="intel-tree-links">
+                <a href="/intelligence/future-replay" data-intel-nav="future-replay" {% if intel_view == 'future-replay' %}aria-current="page"{% endif %}><i data-lucide="fast-forward" class="icon"></i><span>Future Weather Replay</span></a>
+                <a href="/intelligence/time-machine" data-intel-nav="time-machine" {% if intel_view == 'time-machine' %}aria-current="page"{% endif %}><i data-lucide="history" class="icon"></i><span>Weather Time Machine</span></a>
+                <a href="/intelligence/anomalies" data-intel-nav="anomalies" {% if intel_view == 'anomalies' %}aria-current="page"{% endif %}><i data-lucide="activity" class="icon"></i><span>Weather Anomaly Detection</span></a>
+                <a href="/intelligence/immersive" data-intel-nav="immersive" {% if intel_view == 'immersive' %}aria-current="page"{% endif %}><i data-lucide="maximize-2" class="icon"></i><span>Immersive Weather Mode</span></a>
+              </div>
+            </div>
+          </div>
+        </div>
         <a href="/lab" {% if active == 'lab' %}aria-current="page"{% endif %}><i data-lucide="flask-conical" class="icon"></i><span>ML Prediction Lab</span></a>
         <a href="/performance" {% if active == 'performance' %}aria-current="page"{% endif %}><i data-lucide="chart-column" class="icon"></i><span>Model performance</span></a>
         <a href="/accuracy" {% if active == 'accuracy' %}aria-current="page"{% endif %}><i data-lucide="target" class="icon"></i><span>Prediction accuracy</span></a>
@@ -63,10 +109,10 @@
           <div class="suggest" id="global-suggest" role="listbox" hidden></div>
         </div>
         <div class="topbar-actions">
-          <button class="btn primary" id="locate-btn" type="button" aria-label="Use my location"><i data-lucide="locate-fixed" class="icon"></i><span class="locate-label">Use my location</span></button>
-          <button class="btn btn-icon" id="refresh-btn" type="button" aria-label="Refresh weather data"><i data-lucide="refresh-cw" class="icon"></i></button>
+          <button class="btn primary" id="locate-btn" type="button" aria-label="Use my location" title="Detect my current location"><i data-lucide="locate-fixed" class="icon"></i><span class="locate-label">Use my location</span></button>
+          <button class="btn btn-icon" id="refresh-btn" type="button" aria-label="Refresh weather data" title="Refresh live weather"><i data-lucide="refresh-cw" class="icon"></i></button>
           <div class="sound-wrap" id="sound-wrap">
-            <button class="btn btn-icon sound-btn" id="sound-btn" type="button" aria-label="Weather sounds" aria-expanded="false" aria-controls="sound-pop"><i data-lucide="volume-x" class="icon"></i></button>
+            <button class="btn btn-icon sound-btn" id="sound-btn" type="button" aria-label="Weather sounds" aria-expanded="false" aria-controls="sound-pop" title="Weather sound controls"><i data-lucide="volume-x" class="icon"></i></button>
             <div class="sound-pop" id="sound-pop" role="dialog" aria-label="Weather sound controls" hidden>
               <div class="sound-pop-head">
                 <span class="sound-pop-title">Weather sounds</span>
@@ -86,10 +132,11 @@
             </div>
           </div>
           <div class="seg" role="group" aria-label="Temperature unit">
-            <button type="button" id="unit-c" aria-pressed="true">°C</button>
-            <button type="button" id="unit-f" aria-pressed="false">°F</button>
+            <button type="button" id="unit-c" aria-pressed="true" title="Display Celsius">°C</button>
+            <button type="button" id="unit-f" aria-pressed="false" title="Display Fahrenheit">°F</button>
           </div>
-          <button class="btn btn-icon" id="theme-btn" type="button" aria-label="Switch colour theme"><i data-lucide="sun-moon" class="icon"></i></button>
+          <button class="btn btn-icon" id="header-fullscreen-btn" type="button" aria-label="Immersive weather mode" title="Immersive weather mode"><i data-lucide="maximize-2" class="icon"></i></button>
+          <button class="btn btn-icon" id="theme-btn" type="button" aria-label="Switch colour theme" title="Switch dark/light theme"><i data-lucide="sun-moon" class="icon"></i></button>
         </div>
       </header>
 
@@ -132,6 +179,22 @@
     </div>
   </div>
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <div class="immersive-stage" id="immersive-stage" role="dialog" aria-modal="true" aria-label="Immersive Weather Mode" hidden>
+    <div class="immersive-top">
+      <span class="badge">Live Sky Canvas</span>
+      <div class="row">
+        <button class="btn btn-icon small" id="imm-sound-btn" type="button" aria-label="Toggle weather sound" title="Toggle weather sound"><i data-lucide="volume-x" class="icon"></i></button>
+        <button class="btn small primary" id="imm-exit-btn" type="button"><i data-lucide="minimize-2" class="icon"></i>Exit Immersive</button>
+      </div>
+    </div>
+    <div class="immersive-center">
+      <p class="imm-place" id="imm-place">—</p>
+      <div class="imm-temp num" id="imm-temp">—</div>
+      <p class="imm-cond" id="imm-cond">—</p>
+      <p class="imm-time num" id="imm-time">—</p>
+    </div>
+  </div>
 
   <script src="/static/js/runtime-config.js"></script>
   <script src="/static/vendor/lucide.min.js"></script>

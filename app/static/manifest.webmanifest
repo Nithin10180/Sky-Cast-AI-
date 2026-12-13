@@ -1,0 +1,18 @@
+{
+  "name": "SkyCast AI — Adaptive Weather Intelligence",
+  "short_name": "SkyCast AI",
+  "description": "Live weather forecasts, offline-trained ML predictions, adaptive intelligence hub, and historical ERA5 analytics.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a1428",
+  "theme_color": "#0755D5",
+  "icons": [
+    {
+      "src": "/static/assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

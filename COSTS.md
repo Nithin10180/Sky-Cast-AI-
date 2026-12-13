@@ -17,6 +17,7 @@ in the recommended setup. Free-tier figures were read from each provider's offic
 | **Leaflet 1.9.4 / Chart.js 4.6.3 / Lucide 1.89.0** | Map, charts, icons, **vendored locally** (no CDN at runtime) | licences in `app/static/vendor/` | BSD-2 / MIT / ISC. | none | - |
 | **Fraunces, Instrument Sans** | Typefaces, **self-hosted** (no Google Fonts request) | licences in `app/static/vendor/fonts/` | SIL OFL 1.1. | none | - |
 | **Ambient Weather Audio** (birds, rain, thunderclap, wind, crickets) | Real weather soundscapes **bundled locally** in `app/static/audio/` (no runtime external requests) | licences in `app/static/audio/LICENSES.md` (Wikimedia Commons sources) | Public domain / CC0 1.0 / CC BY 4.0 (Richard Humphries — `thunderclap.wav`, free with attribution). | none | 2026-12 |
+| **Rule-Based Weather Intelligence & Browser PWA** | Adaptive model selection, Activity Planner, Weather Assistant, Packing, Comfort Score, Time Machine / Future Replay UI, CSV/print export, offline cache (`/sw.js`) | n/a (runs 100% locally in client JS / FastAPI) | Zero API keys, zero LLM calls, uses browser `localStorage`/`CacheStorage` and existing free Open-Meteo quotas. | Offline cache falls back gracefully and marks responses `stale=true`; nothing can incur charges. | 2026-12 |
 | **Free subdomains** (`*.onrender.com`, `*.vercel.app`) | Public URL | n/a | Included. | A custom domain is **not** required and not purchased. | - |
 
 ## Things this project deliberately does not use

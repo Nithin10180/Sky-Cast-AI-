@@ -35,7 +35,9 @@ def test_forecast_is_labelled_external_and_respects_hours(client):
     j = client.get("/api/weather/forecast", params={**Q, "hours": 5}).json()
     assert len(j["hourly"]) == 5 and len(j["daily"]) == 7
     assert "not a prediction from the SkyCast ML models" in j["label"]
-    assert all(0 <= h["precipitation_probability_pct"] <= 100 for h in j["hourly"])
+    assert all(0 <= h["precipitation_probability_pct"] <= 100 and "scene" in h and "is_day" in h and "wind_direction_deg" in h for h in j["hourly"])
+    long_fc = client.get("/api/weather/forecast", params={**Q, "hours": 168})
+    assert long_fc.status_code == 200 and len(long_fc.json()["hourly"]) >= 72
     assert client.get("/api/weather/forecast", params={**Q, "hours": 500}).status_code == 422
 
 
@@ -124,6 +126,14 @@ def test_date_before_dataset_start_and_malformed_dates(client):
     assert client.get("/api/weather/historical", params={**Q, **_range(30, 10), "format": "xml"}).status_code == 422
 
 
+def test_historical_include_hourly_and_14_day_limit(client):
+    j = client.get("/api/weather/historical", params={**Q, **_range(12, 10), "include_hourly": True}).json()
+    assert j["available"] and len(j["hourly"]) == 72
+    first = j["hourly"][0]
+    assert {"time_utc", "approx_local_time", "temperature_c", "precipitation_mm", "scene", "description"} <= set(first)
+    err(client.get("/api/weather/historical", params={**Q, **_range(35, 10), "include_hourly": True}), 400, "invalid_date_range")
+
+
 # ---- failure handling --------------------------------------------------------------------------------------------
 
 def test_upstream_outage_returns_a_clean_502_not_a_traceback(client, scene):
@@ -171,7 +181,13 @@ def test_health_ready_config(client):
     assert c["features"]["ml"] is True and c["limits"]["archive_delay_days"] >= 1 and "key" not in str(c).lower()
 
 
-@pytest.mark.parametrize("path", ["/", "/hourly", "/daily", "/lab", "/map", "/analytics", "/performance", "/accuracy", "/air-quality", "/compare", "/about", "/settings"])
+@pytest.mark.parametrize("path", [
+    "/", "/hourly", "/daily", "/intelligence",
+    "/intelligence/adaptive-ai", "/intelligence/trust", "/intelligence/explainable-ai", "/intelligence/scoreboard",
+    "/intelligence/planner", "/intelligence/assistant", "/intelligence/comfort", "/intelligence/packing",
+    "/intelligence/future-replay", "/intelligence/time-machine", "/intelligence/anomalies", "/intelligence/immersive",
+    "/lab", "/map", "/analytics", "/performance", "/accuracy", "/air-quality", "/compare", "/about", "/settings",
+])
 def test_every_page_renders_with_security_headers(client, path):
     r = client.get(path)
     assert r.status_code == 200 and "text/html" in r.headers["content-type"]
@@ -180,6 +196,13 @@ def test_every_page_renders_with_security_headers(client, path):
     assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
     assert "OpenStreetMap" in r.text or path != "/map"
     assert "<script>" not in r.text.replace("<script src", "")  # no inline script bodies
+
+
+def test_pwa_manifest_and_service_worker_served(client):
+    sw = client.get("/sw.js")
+    assert sw.status_code == 200 and "javascript" in sw.headers["content-type"] and sw.headers["cache-control"] == "no-cache"
+    mf = client.get("/static/manifest.webmanifest")
+    assert mf.status_code == 200 and mf.json()["name"].startswith("SkyCast AI")
 
 
 def test_response_never_leaks_exception_details_for_unexpected_errors(client, monkeypatch):

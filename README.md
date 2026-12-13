@@ -13,11 +13,11 @@ no API keys, no LLM calls (insights are rule-based).
 
 | Area | Status |
 |---|---|
-| Backend (19 API routes), 12 pages, error handling, caching, rate limiting, tracking | Implemented and verified in automated tests and live browser runs (12/12 routes, desktop + mobile) |
+| Backend (19 API routes), 13 top-level pages + 12 dedicated Intelligence views (`/intelligence/*`), error handling, caching, rate limiting, tracking, PWA | Implemented and verified in automated tests and live browser runs (all 25 page routes, desktop + mobile) |
 | Offline training pipeline, artifact integrity, live inference | Trained and verified on **real 2-year ERA5 data** (`2024-12-07` to `2026-12-06` UTC, 17,520 rows/city) for all 5 ML cities (100 models, ~14.3 MB in `artifacts/`) |
 | **ML results on real data** | Generated in [docs/RESULTS.md](docs/RESULTS.md) and 31 charts in `docs/figures/` from the real saved artifacts |
 | Live calls to the real Open-Meteo APIs | Verified (`scripts/live_smoke_test.py` 6/6 PASS, `SKYCAST_LIVE=1` 3/3 PASS, and live inference across all 5 cities) |
-| Local browser verification (Chromium) | All 12 pages load with 0 console errors/failed API requests; search, theme, units, Lab predictions, map pins, accuracy verify, and `390x844` / `360x800` mobile views verified; real `#locate-btn` geolocation passed (mocked geolocation override/deny requires Playwright outside webview sandbox) |
+| Local browser verification (Chromium) | Hub (`/intelligence`), 3 expandable sidebar categories, all 12 dedicated `/intelligence/*` views (Adaptive AI chart, Trust horizontal range, Explainable AI, filtered Scoreboard, 9-activity Planner + alternatives, Assistant, Comfort, Packing, Future Replay stage, ERA5 Time Machine stage, Anomaly histogram, Immersive Mode + `#header-fullscreen-btn`), Back/Forward, Export menu, audio continuity, and `390x844` mobile drawer verified with `0` console/HTTP errors |
 | Dockerfile, `render.yaml`, real Render / Supabase / Vercel deployments, live PostgreSQL | Audited (`test_build_static.py`), **not runtime-verified** (Docker CLI 29.7.2 is installed, Docker Desktop daemon not running locally; no remote deployment pushed without user authorization). Steps in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 | Static Vercel bundle | Tested via `scripts/build_static.py` in pytest (`test_build_static.py`); not deployed to live Vercel |
 | XGBoost (optional) | Not exercised (`ENABLE_XGBOOST=false` by default) |
@@ -38,11 +38,11 @@ Full per-city tables, walk-forward CV, and figures live in [docs/RESULTS.md](doc
 
 | Check | Result |
 |---|---|
-| `python -m pytest` (offline fake upstream, `requirements-dev.txt` + `requirements-ml.txt`) | **214 passed, 3 skipped, 0 failed** (3 skips = opt-in `SKYCAST_LIVE=1` live-API tests) |
-| `$env:SKYCAST_LIVE="1"; python -m pytest -m live` | **3 passed, 214 deselected, 0 failed** against real Open-Meteo APIs |
+| `python -m pytest` (offline fake upstream, `requirements-dev.txt` + `requirements-ml.txt`) | **234 passed, 3 skipped, 0 failed** (3 skips = opt-in `SKYCAST_LIVE=1` live-API tests) |
+| `$env:SKYCAST_LIVE="1"; python -m pytest -m live` | **3 passed, 214 deselected, 0 failed** against real Open-Meteo APIs (prior baseline run) |
 | `python scripts/live_smoke_test.py` | **6/6 PASS** (`health`, `search`, `current`, `forecast`, `air quality`, `map markers`) |
-| `python -m pip check` · `compileall` · `node --check` | All passed (0 broken dependencies, 0 JS syntax errors) |
-| Live browser QA across all 12 pages (`http://127.0.0.1:8000`) | All 12 routes `200`, 0 console errors, desktop + `390x844` / `360x800` mobile verified |
+| `python -m pip check` · `compileall` · `node --check` · ESM check | All passed (0 broken dependencies, 0 JS syntax errors) |
+| Live browser QA across `/`, `/hourly`, `/intelligence`, `/intelligence/*` (`http://127.0.0.1:8000`) | `0` console errors, `0` failed API calls (`199 MB` RSS via `/api/ready`), desktop `1440x900` + mobile `390x844` verified |
 | **Not run** | Docker container build/run (Docker Desktop engine not running), remote Render/Supabase/Vercel deploy, XGBoost |
 
 
@@ -50,8 +50,8 @@ Full per-city tables, walk-forward CV, and figures live in [docs/RESULTS.md](doc
 
 ```mermaid
 flowchart LR
-  subgraph Browser["Browser (vanilla JS, Chart.js, Leaflet)"]
-    UI[12 pages] -->|fetch /api/*| API
+  subgraph Browser["Browser (vanilla JS, Chart.js, Leaflet, PWA SW)"]
+    UI[13 pages] -->|fetch /api/*| API
     GEO[Geolocation - kept in sessionStorage only] --> UI
   end
   subgraph Server["FastAPI - single Uvicorn worker"]
@@ -137,7 +137,7 @@ tracking, optional Vercel frontend. Costs and free limits per service: [COSTS.md
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/weather/current` · `/forecast` · `/map-markers` | Live conditions · provider forecast (not ML) · temperature for every configured city |
-| GET | `/api/weather/historical` | ERA5 analytics (JSON) or raw hourly CSV (`format=csv`) |
+| GET | `/api/weather/historical` | ERA5 analytics (JSON), optional 14-day hourly replay (`include_hourly=true`), or raw CSV (`format=csv`) |
 | GET | `/api/insights` | Rule-based, informational insights with the numbers they are based on |
 | GET | `/api/air-quality` | US AQI, pollutants, 24 h trend (CAMS model estimates) |
 | GET | `/api/location/search` · `/reverse` | City search (Open-Meteo) · cached reverse geocoding (Nominatim) |
@@ -156,6 +156,14 @@ chronological purged splits with a 24 h embargo; hyper-parameters picked on vali
 CV; every result shown next to a persistence baseline and a skill score; 80 % intervals from validation residuals with
 coverage re-measured on test; model files loaded only after a SHA-256 check; no upload endpoint; no single "accuracy %".
 Details and caveats: [docs/ML_METHODOLOGY.md](docs/ML_METHODOLOGY.md).
+
+## SkyCast Intelligence Hub (`/intelligence`)
+
+Unifies advanced ML interpretability, rule-based planning, and sky timeline playback inside one central route linked from the sidebar and Overview (`"Go beyond the forecast."`):
+
+- **Predict & Understand:** **SkyCast Adaptive AI** (auto-picks lowest validation-MAE model per city/horizon with rationale), **SkyCast Trust** (empirical 80% validation-residual intervals & held-out coverage), **Explainable AI** (interactive global feature-importance Chart.js bar chart + issuance context), and **Forecast Scoreboard** (SkyCast ML vs persistence baseline & Open-Meteo spread + ERA5 verification status).
+- **Plan Your Day:** **Activity Planner** (continuous windows across 9 outdoor/daily activities), **Weather Assistant** (deterministic zero-LLM Q&A over live weather & ML metadata), **Personal Comfort Score** (`localStorage` preference weights with non-medical disclaimer), and **Smart Packing Assistant** (destination search + checklists within Open-Meteo's 7-day forecast horizon).
+- **Explore & Export:** **Future Weather Replay** (`168h` single-fetch sky/audio playback with `Return to Live Weather`), **Weather Time Machine** (historical ERA5 UTC hourly replay), **Weather Anomaly Detection** (departures relative to recent ERA5 reference periods), **Immersive Weather Mode** (fullscreen viewport sky + ambient sound), downloadable **CSV / Print reports**, and an installable **PWA manifest + network-first offline fallback service worker** (`/sw.js`).
 
 ## Atmospheric sky, Web Audio & tuning guide
 

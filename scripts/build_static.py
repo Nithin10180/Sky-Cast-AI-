@@ -19,7 +19,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app import __version__
 from app.config import get_settings
-from app.main import PAGES, _static_hash, content_security_policy
+from app.main import INTELLIGENCE_ROUTES, PAGES, _static_hash, content_security_policy
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app"
@@ -54,10 +54,26 @@ def build(out: Path, api_origin: str, github_url: str = "") -> list[str]:
     asset_v = _static_hash()
     for path, template, key in PAGES:
         name = "index.html" if path == "/" else f"{path.lstrip('/')}.html"
-        html = env.get_template(template).render(active=key, version=__version__, asset_v=asset_v, github_url=github_url, pages=PAGES)
+        html = env.get_template(template).render(
+            active=key, version=__version__, asset_v=asset_v, github_url=github_url, pages=PAGES,
+            intel_view="hub", intel_title="SkyCast Intelligence", intel_category=None,
+        )
         (out / name).write_text(html, encoding="utf-8")
         written.append(name)
+    for path, view, title, cat in INTELLIGENCE_ROUTES:
+        if path == "/intelligence":
+            continue
+        name = f"{path.lstrip('/')}.html"
+        target = out / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        html = env.get_template("intelligence.html").render(
+            active="intelligence", version=__version__, asset_v=asset_v, github_url=github_url, pages=PAGES,
+            intel_view=view, intel_title=title, intel_category=cat,
+        )
+        target.write_text(html, encoding="utf-8")
+        written.append(name)
     shutil.copytree(APP / "static", out / "static")
+    shutil.copy2(APP / "static" / "sw.js", out / "sw.js")
     (out / "vercel.json").write_text(json.dumps(vercel_config(api_origin), indent=2), encoding="utf-8")
     return written
 

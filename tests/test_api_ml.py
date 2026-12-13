@@ -260,7 +260,9 @@ def test_compare_without_ml_and_validation(client):
 def test_metrics_summary_and_detail_expose_only_measured_values(client):
     summ = client.get("/api/models/metrics").json()
     assert summ["trained"] and {r["city"] for r in summ["rows"]} == {"bengaluru"} and len(summ["rows"]) == 6  # 3 models x 2 horizons
-    assert all(r["r2"] < 1 and r["mae"] > 0 and "persistence_mae" in r for r in summ["rows"])
+    assert all(r["r2"] < 1 and r["mae"] > 0 and "persistence_mae" in r and "val_mae" in r and "n_val" in r for r in summ["rows"])
+    assert summ["summary"]["trained_models_count"] == 6 and summ["summary"]["supported_cities_count"] == 1
+    assert summ["summary"]["historical_training_records"] > 0 and summ["summary"]["horizons"] == [1, 6]
     d = client.get("/api/models/metrics", params={"city": "bengaluru"}).json()
     assert d["trained"] and d["known_limitations"] and "reanalysis" in d["data"]["source"].lower()
     assert "accuracy" not in str(d).lower().replace("accuracy of", "")  # a single "accuracy %" figure is never reported
@@ -282,6 +284,7 @@ def test_metrics_say_model_not_trained_when_no_artifacts_exist(client, monkeypat
     monkeypatch.setattr(ps, "_registry", ModelRegistry(tmp_path / "empty", known_slugs={"bengaluru"}))
     j = client.get("/api/models/metrics").json()
     assert j["trained"] is False and j["rows"] == [] and "not trained" in j["message"].lower()
+    assert j["summary"]["trained_models_count"] == 0 and j["summary"]["supported_cities_count"] == 0
     assert client.get("/api/predict/support", params={"lat": 12.97, "lon": 77.59}).json()["code"] == "model_not_trained"
     err(post_predict(client), 409, "model_not_trained")
     assert client.get("/api/ready").json()["checks"]["ml_trained_cities"] == []
