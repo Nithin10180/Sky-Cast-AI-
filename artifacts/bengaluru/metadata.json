@@ -1,0 +1,3523 @@
+{
+ "schema_version": 1,
+ "model_version": "v1-20261213-053948",
+ "trained_at": "2026-12-13T05:39:48+00:00",
+ "city": {
+  "slug": "bengaluru",
+  "name": "Bengaluru",
+  "state": "Karnataka",
+  "country": "India",
+  "latitude": 12.9716,
+  "longitude": 77.5946,
+  "timezone": "Asia/Kolkata",
+  "ml_enabled": true
+ },
+ "features": [
+  "temperature_2m",
+  "relative_humidity_2m",
+  "dew_point_2m",
+  "pressure_msl",
+  "wind_speed_10m",
+  "cloud_cover",
+  "precipitation",
+  "shortwave_radiation",
+  "temp_lag_1h",
+  "temp_lag_3h",
+  "temp_lag_6h",
+  "temp_lag_12h",
+  "temp_lag_24h",
+  "temp_lag_48h",
+  "temp_lag_168h",
+  "temp_roll_mean_3h",
+  "temp_roll_mean_6h",
+  "temp_roll_mean_24h",
+  "temp_roll_std_6h",
+  "temp_roll_std_24h",
+  "temp_diff_1h",
+  "temp_diff_3h",
+  "temp_diff_6h",
+  "temp_diff_24h",
+  "humidity_roll_mean_6h",
+  "humidity_roll_mean_24h",
+  "pressure_change_3h",
+  "pressure_change_6h",
+  "pressure_change_24h",
+  "precip_sum_6h",
+  "precip_sum_24h",
+  "hour_sin",
+  "hour_cos",
+  "month_sin",
+  "month_cos",
+  "wind_dir_sin",
+  "wind_dir_cos"
+ ],
+ "horizons": [
+  1,
+  3,
+  6,
+  12,
+  24
+ ],
+ "seed": 42,
+ "fast_mode": false,
+ "target": "T(t+h) - T(t); forecast = T(t) + predicted delta",
+ "data": {
+  "source": "Open-Meteo Historical Weather API: ERA5 reanalysis (not station observations)",
+  "start": "2024-12-07 00:00:00",
+  "end": "2026-12-06 23:00:00",
+  "rows": 17520,
+  "regularize_report": {
+   "rows_in": 17520,
+   "duplicates_removed": 0,
+   "rows_out": 17520,
+   "gap_rows_added": 0
+  },
+  "validation_report": {
+   "name": "bengaluru",
+   "rows": 17520,
+   "start": "2024-12-07 00:00:00",
+   "end": "2026-12-06 23:00:00",
+   "missing_fraction": {
+    "temperature_2m": 0.0,
+    "relative_humidity_2m": 0.0,
+    "dew_point_2m": 0.0,
+    "pressure_msl": 0.0,
+    "wind_speed_10m": 0.0,
+    "wind_direction_10m": 0.0,
+    "cloud_cover": 0.0,
+    "precipitation": 0.0,
+    "shortwave_radiation": 0.0
+   },
+   "out_of_range": {
+    "temperature_2m": 0,
+    "relative_humidity_2m": 0,
+    "dew_point_2m": 0,
+    "pressure_msl": 0,
+    "wind_speed_10m": 0,
+    "wind_direction_10m": 0,
+    "cloud_cover": 0,
+    "precipitation": 0,
+    "shortwave_radiation": 0
+   },
+   "problems": []
+  }
+ },
+ "splits": {
+  "embargo_hours": 24,
+  "val_frac": 0.15,
+  "test_frac": 0.15,
+  "validation_start": "2026-05-04 01:00:00",
+  "test_start": "2026-08-20 12:00:00",
+  "train": {
+   "start": "2024-12-14 00:00:00",
+   "end": "2026-05-02 23:00:00",
+   "n": 12120
+  },
+  "validation": {
+   "start": "2026-05-04 01:00:00",
+   "end": "2026-08-19 10:00:00",
+   "n": 2578
+  },
+  "test": {
+   "start": "2026-08-20 12:00:00",
+   "end": "2026-12-06 22:00:00",
+   "n": 2603
+  },
+  "note": "n and end dates shown for the first horizon; later horizons lose a few more rows to purging."
+ },
+ "baselines": {
+  "1": {
+   "persistence": {
+    "n": 2603,
+    "mae": 0.777,
+    "mse": 1.0409,
+    "rmse": 1.0202,
+    "r2": 0.9031
+   },
+   "diurnal_persistence": {
+    "n": 2603,
+    "mae": 0.9272,
+    "mse": 1.7699,
+    "rmse": 1.3304,
+    "r2": 0.8352
+   }
+  },
+  "3": {
+   "persistence": {
+    "n": 2603,
+    "mae": 2.0968,
+    "mse": 6.7103,
+    "rmse": 2.5904,
+    "r2": 0.375
+   },
+   "diurnal_persistence": {
+    "n": 2603,
+    "mae": 0.9272,
+    "mse": 1.7699,
+    "rmse": 1.3304,
+    "r2": 0.8352
+   }
+  },
+  "6": {
+   "persistence": {
+    "n": 2602,
+    "mae": 3.7963,
+    "mse": 19.7547,
+    "rmse": 4.4446,
+    "r2": -0.8392
+   },
+   "diurnal_persistence": {
+    "n": 2602,
+    "mae": 0.9274,
+    "mse": 1.7705,
+    "rmse": 1.3306,
+    "r2": 0.8352
+   }
+  },
+  "12": {
+   "persistence": {
+    "n": 2601,
+    "mae": 5.251,
+    "mse": 34.8185,
+    "rmse": 5.9007,
+    "r2": -2.2404
+   },
+   "diurnal_persistence": {
+    "n": 2601,
+    "mae": 0.9277,
+    "mse": 1.7712,
+    "rmse": 1.3309,
+    "r2": 0.8352
+   }
+  },
+  "24": {
+   "persistence": {
+    "n": 2600,
+    "mae": 0.9278,
+    "mse": 1.7717,
+    "rmse": 1.331,
+    "r2": 0.8352
+   },
+   "diurnal_persistence": {
+    "n": 2600,
+    "mae": 0.9278,
+    "mse": 1.7717,
+    "rmse": 1.331,
+    "r2": 0.8352
+   }
+  }
+ },
+ "models": {
+  "linear_regression": {
+   "horizons": {
+    "1": {
+     "metrics": {
+      "validation": {
+       "n": 2578,
+       "mae": 0.4625,
+       "mse": 0.5662,
+       "rmse": 0.7525,
+       "r2": 0.9469
+      },
+      "test": {
+       "n": 2603,
+       "mae": 0.3816,
+       "mse": 0.337,
+       "rmse": 0.5805,
+       "r2": 0.9686
+      }
+     },
+     "skill_vs_persistence_mae_pct": 50.88,
+     "skill_vs_diurnal_persistence_mae_pct": 58.84,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.4366,
+      "mae_std": 0.0553,
+      "mae_per_fold": [
+       0.4963,
+       0.363,
+       0.4507
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -0.6642,
+      "upper_offset": 0.6291,
+      "n_calibration": 2578,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.841
+     },
+     "feature_importance": {
+      "kind": "relative |standardised coefficient| (sums to 1)",
+      "items": [
+       {
+        "feature": "temp_roll_mean_24h",
+        "importance": 0.20085
+       },
+       {
+        "feature": "temp_roll_mean_3h",
+        "importance": 0.10982
+       },
+       {
+        "feature": "temp_lag_12h",
+        "importance": 0.0974
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.07732
+       },
+       {
+        "feature": "temp_lag_6h",
+        "importance": 0.0743
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.07161
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.05331
+       },
+       {
+        "feature": "temp_diff_1h",
+        "importance": 0.02597
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.02553
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.0225
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.02158
+       },
+       {
+        "feature": "temp_roll_mean_6h",
+        "importance": 0.02072
+       },
+       {
+        "feature": "temp_roll_std_6h",
+        "importance": 0.0189
+       },
+       {
+        "feature": "temp_lag_1h",
+        "importance": 0.01813
+       },
+       {
+        "feature": "precipitation",
+        "importance": 0.01632
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.625,
+       -6.189,
+       -5.754,
+       -5.318,
+       -4.883,
+       -4.447,
+       -4.012,
+       -3.576,
+       -3.14,
+       -2.705,
+       -2.269,
+       -1.834,
+       -1.398,
+       -0.963,
+       -0.527,
+       -0.092,
+       0.344,
+       0.779,
+       1.215,
+       1.651,
+       2.086,
+       2.522,
+       2.957,
+       3.393,
+       3.828
+      ],
+      "counts": [
+       1,
+       1,
+       0,
+       1,
+       0,
+       2,
+       1,
+       0,
+       1,
+       9,
+       20,
+       14,
+       59,
+       188,
+       592,
+       1123,
+       479,
+       90,
+       13,
+       5,
+       2,
+       0,
+       0,
+       2
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 0.2
+    },
+    "3": {
+     "metrics": {
+      "validation": {
+       "n": 2575,
+       "mae": 0.8207,
+       "mse": 1.3649,
+       "rmse": 1.1683,
+       "r2": 0.8722
+      },
+      "test": {
+       "n": 2603,
+       "mae": 0.6767,
+       "mse": 0.8623,
+       "rmse": 0.9286,
+       "r2": 0.9197
+      }
+     },
+     "skill_vs_persistence_mae_pct": 67.73,
+     "skill_vs_diurnal_persistence_mae_pct": 27.01,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.7863,
+      "mae_std": 0.0853,
+      "mae_per_fold": [
+       0.8829,
+       0.6755,
+       0.8005
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.3333,
+      "upper_offset": 1.2011,
+      "n_calibration": 2575,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8617
+     },
+     "feature_importance": {
+      "kind": "relative |standardised coefficient| (sums to 1)",
+      "items": [
+       {
+        "feature": "temp_roll_mean_24h",
+        "importance": 0.23515
+       },
+       {
+        "feature": "temp_lag_12h",
+        "importance": 0.09811
+       },
+       {
+        "feature": "temp_roll_mean_6h",
+        "importance": 0.09752
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.07248
+       },
+       {
+        "feature": "temp_lag_6h",
+        "importance": 0.06648
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.06174
+       },
+       {
+        "feature": "temp_lag_1h",
+        "importance": 0.03567
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.03544
+       },
+       {
+        "feature": "temp_lag_24h",
+        "importance": 0.03533
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.03305
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.03134
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.02894
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.02813
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.02632
+       },
+       {
+        "feature": "temp_roll_mean_3h",
+        "importance": 0.02029
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -5.663,
+       -5.259,
+       -4.854,
+       -4.45,
+       -4.046,
+       -3.641,
+       -3.237,
+       -2.832,
+       -2.428,
+       -2.023,
+       -1.619,
+       -1.214,
+       -0.81,
+       -0.406,
+       -0.001,
+       0.403,
+       0.808,
+       1.212,
+       1.617,
+       2.021,
+       2.425,
+       2.83,
+       3.234,
+       3.639,
+       4.043
+      ],
+      "counts": [
+       2,
+       1,
+       1,
+       4,
+       9,
+       8,
+       10,
+       13,
+       28,
+       42,
+       60,
+       124,
+       284,
+       473,
+       584,
+       480,
+       276,
+       138,
+       45,
+       14,
+       3,
+       1,
+       1,
+       2
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 0.1
+    },
+    "6": {
+     "metrics": {
+      "validation": {
+       "n": 2572,
+       "mae": 0.98,
+       "mse": 1.8574,
+       "rmse": 1.3629,
+       "r2": 0.8261
+      },
+      "test": {
+       "n": 2602,
+       "mae": 0.8983,
+       "mse": 1.4166,
+       "rmse": 1.1902,
+       "r2": 0.8681
+      }
+     },
+     "skill_vs_persistence_mae_pct": 76.34,
+     "skill_vs_diurnal_persistence_mae_pct": 3.14,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.9782,
+      "mae_std": 0.1497,
+      "mae_per_fold": [
+       1.1747,
+       0.8115,
+       0.9485
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.5267,
+      "upper_offset": 1.4514,
+      "n_calibration": 2572,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8251
+     },
+     "feature_importance": {
+      "kind": "relative |standardised coefficient| (sums to 1)",
+      "items": [
+       {
+        "feature": "temp_roll_mean_24h",
+        "importance": 0.24432
+       },
+       {
+        "feature": "temp_roll_mean_6h",
+        "importance": 0.0923
+       },
+       {
+        "feature": "temp_lag_12h",
+        "importance": 0.06437
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.0564
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.05348
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.05141
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.0495
+       },
+       {
+        "feature": "temp_lag_24h",
+        "importance": 0.04717
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.0462
+       },
+       {
+        "feature": "temp_lag_6h",
+        "importance": 0.04509
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.04432
+       },
+       {
+        "feature": "temp_lag_1h",
+        "importance": 0.04317
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.03173
+       },
+       {
+        "feature": "hour_cos",
+        "importance": 0.02404
+       },
+       {
+        "feature": "temp_roll_mean_3h",
+        "importance": 0.01393
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.211,
+       -5.749,
+       -5.287,
+       -4.825,
+       -4.363,
+       -3.901,
+       -3.44,
+       -2.978,
+       -2.516,
+       -2.054,
+       -1.592,
+       -1.13,
+       -0.668,
+       -0.206,
+       0.256,
+       0.717,
+       1.179,
+       1.641,
+       2.103,
+       2.565,
+       3.027,
+       3.489,
+       3.951,
+       4.413,
+       4.875
+      ],
+      "counts": [
+       2,
+       1,
+       5,
+       2,
+       12,
+       9,
+       18,
+       19,
+       31,
+       58,
+       94,
+       151,
+       312,
+       457,
+       509,
+       443,
+       278,
+       118,
+       61,
+       11,
+       3,
+       3,
+       4,
+       1
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 0.1
+    },
+    "12": {
+     "metrics": {
+      "validation": {
+       "n": 2565,
+       "mae": 0.9782,
+       "mse": 1.9794,
+       "rmse": 1.4069,
+       "r2": 0.8148
+      },
+      "test": {
+       "n": 2601,
+       "mae": 0.8871,
+       "mse": 1.4799,
+       "rmse": 1.2165,
+       "r2": 0.8623
+      }
+     },
+     "skill_vs_persistence_mae_pct": 83.11,
+     "skill_vs_diurnal_persistence_mae_pct": 4.38,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 1.0832,
+      "mae_std": 0.2737,
+      "mae_per_fold": [
+       1.466,
+       0.8422,
+       0.9414
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.6509,
+      "upper_offset": 1.3356,
+      "n_calibration": 2565,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8174
+     },
+     "feature_importance": {
+      "kind": "relative |standardised coefficient| (sums to 1)",
+      "items": [
+       {
+        "feature": "temp_lag_12h",
+        "importance": 0.18106
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.07693
+       },
+       {
+        "feature": "temp_lag_24h",
+        "importance": 0.07392
+       },
+       {
+        "feature": "temp_lag_1h",
+        "importance": 0.07168
+       },
+       {
+        "feature": "temp_roll_mean_24h",
+        "importance": 0.06531
+       },
+       {
+        "feature": "hour_cos",
+        "importance": 0.05165
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.04808
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.04349
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.04239
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.04189
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.03821
+       },
+       {
+        "feature": "temp_lag_6h",
+        "importance": 0.02561
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.02517
+       },
+       {
+        "feature": "temp_roll_mean_6h",
+        "importance": 0.02398
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.02382
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.571,
+       -6.085,
+       -5.6,
+       -5.114,
+       -4.629,
+       -4.144,
+       -3.658,
+       -3.173,
+       -2.688,
+       -2.202,
+       -1.717,
+       -1.232,
+       -0.746,
+       -0.261,
+       0.225,
+       0.71,
+       1.195,
+       1.681,
+       2.166,
+       2.651,
+       3.137,
+       3.622,
+       4.108,
+       4.593,
+       5.078
+      ],
+      "counts": [
+       1,
+       2,
+       5,
+       6,
+       7,
+       10,
+       17,
+       13,
+       37,
+       52,
+       85,
+       148,
+       291,
+       520,
+       570,
+       437,
+       227,
+       86,
+       50,
+       20,
+       6,
+       5,
+       4,
+       2
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 0.1
+    },
+    "24": {
+     "metrics": {
+      "validation": {
+       "n": 2551,
+       "mae": 0.9381,
+       "mse": 1.8322,
+       "rmse": 1.3536,
+       "r2": 0.828
+      },
+      "test": {
+       "n": 2600,
+       "mae": 0.8848,
+       "mse": 1.4554,
+       "rmse": 1.2064,
+       "r2": 0.8646
+      }
+     },
+     "skill_vs_persistence_mae_pct": 4.63,
+     "skill_vs_diurnal_persistence_mae_pct": 4.63,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 1.0036,
+      "mae_std": 0.1764,
+      "mae_per_fold": [
+       1.2494,
+       0.8437,
+       0.9178
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.5139,
+      "upper_offset": 1.3627,
+      "n_calibration": 2551,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8088
+     },
+     "feature_importance": {
+      "kind": "relative |standardised coefficient| (sums to 1)",
+      "items": [
+       {
+        "feature": "hour_sin",
+        "importance": 0.09334
+       },
+       {
+        "feature": "temp_roll_mean_6h",
+        "importance": 0.0687
+       },
+       {
+        "feature": "temp_lag_168h",
+        "importance": 0.06345
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.06042
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.05212
+       },
+       {
+        "feature": "hour_cos",
+        "importance": 0.05179
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.04833
+       },
+       {
+        "feature": "shortwave_radiation",
+        "importance": 0.04734
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.04467
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.04329
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.04098
+       },
+       {
+        "feature": "temp_lag_1h",
+        "importance": 0.03932
+       },
+       {
+        "feature": "temp_lag_24h",
+        "importance": 0.03661
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.03654
+       },
+       {
+        "feature": "temp_diff_24h",
+        "importance": 0.02432
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -5.98,
+       -5.542,
+       -5.104,
+       -4.666,
+       -4.228,
+       -3.79,
+       -3.351,
+       -2.913,
+       -2.475,
+       -2.037,
+       -1.599,
+       -1.161,
+       -0.723,
+       -0.284,
+       0.154,
+       0.592,
+       1.03,
+       1.468,
+       1.906,
+       2.344,
+       2.782,
+       3.221,
+       3.659,
+       4.097,
+       4.535
+      ],
+      "counts": [
+       3,
+       3,
+       2,
+       11,
+       8,
+       8,
+       17,
+       31,
+       51,
+       45,
+       99,
+       164,
+       275,
+       479,
+       498,
+       386,
+       257,
+       127,
+       82,
+       32,
+       10,
+       5,
+       2,
+       5
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 0.1
+    }
+   },
+   "params": {
+    "1": {},
+    "3": {},
+    "6": {},
+    "12": {},
+    "24": {}
+   },
+   "artifact": {
+    "file": "linear_regression.joblib",
+    "size_bytes": 8514
+   }
+  },
+  "decision_tree": {
+   "horizons": {
+    "1": {
+     "metrics": {
+      "validation": {
+       "n": 2578,
+       "mae": 0.4791,
+       "mse": 0.5879,
+       "rmse": 0.7667,
+       "r2": 0.9449
+      },
+      "test": {
+       "n": 2603,
+       "mae": 0.3904,
+       "mse": 0.3622,
+       "rmse": 0.6018,
+       "r2": 0.9663
+      }
+     },
+     "skill_vs_persistence_mae_pct": 49.76,
+     "skill_vs_diurnal_persistence_mae_pct": 57.9,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.4312,
+      "mae_std": 0.0542,
+      "mae_per_fold": [
+       0.4555,
+       0.3562,
+       0.482
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -0.6258,
+      "upper_offset": 0.762,
+      "n_calibration": 2578,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8517
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "temp_diff_1h",
+        "importance": 0.55391
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.12423
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.09569
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.06233
+       },
+       {
+        "feature": "hour_cos",
+        "importance": 0.04457
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.03608
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.02703
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.01179
+       },
+       {
+        "feature": "shortwave_radiation",
+        "importance": 0.01032
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.00931
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.0079
+       },
+       {
+        "feature": "temp_roll_std_6h",
+        "importance": 0.004
+       },
+       {
+        "feature": "pressure_msl",
+        "importance": 0.00342
+       },
+       {
+        "feature": "cloud_cover",
+        "importance": 0.00331
+       },
+       {
+        "feature": "temp_diff_24h",
+        "importance": 0.00195
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.156,
+       -5.729,
+       -5.303,
+       -4.877,
+       -4.45,
+       -4.024,
+       -3.597,
+       -3.171,
+       -2.744,
+       -2.318,
+       -1.892,
+       -1.465,
+       -1.039,
+       -0.612,
+       -0.186,
+       0.241,
+       0.667,
+       1.094,
+       1.52,
+       1.946,
+       2.373,
+       2.799,
+       3.226,
+       3.652,
+       4.079
+      ],
+      "counts": [
+       1,
+       1,
+       0,
+       2,
+       1,
+       1,
+       0,
+       4,
+       9,
+       10,
+       24,
+       39,
+       138,
+       501,
+       1115,
+       555,
+       151,
+       33,
+       12,
+       2,
+       1,
+       2,
+       0,
+       1
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 0.8
+    },
+    "3": {
+     "metrics": {
+      "validation": {
+       "n": 2575,
+       "mae": 0.8263,
+       "mse": 1.377,
+       "rmse": 1.1734,
+       "r2": 0.871
+      },
+      "test": {
+       "n": 2603,
+       "mae": 0.6629,
+       "mse": 0.8769,
+       "rmse": 0.9364,
+       "r2": 0.9183
+      }
+     },
+     "skill_vs_persistence_mae_pct": 68.39,
+     "skill_vs_diurnal_persistence_mae_pct": 28.51,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.8004,
+      "mae_std": 0.1328,
+      "mae_per_fold": [
+       0.8051,
+       0.6355,
+       0.9607
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.1349,
+      "upper_offset": 1.3459,
+      "n_calibration": 2575,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8709
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "hour_cos",
+        "importance": 0.44445
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.39881
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.05358
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.03994
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.03173
+       },
+       {
+        "feature": "pressure_msl",
+        "importance": 0.00461
+       },
+       {
+        "feature": "shortwave_radiation",
+        "importance": 0.00332
+       },
+       {
+        "feature": "precip_sum_6h",
+        "importance": 0.00261
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.0026
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.00248
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.00186
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.0017
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.00151
+       },
+       {
+        "feature": "temp_lag_6h",
+        "importance": 0.0014
+       },
+       {
+        "feature": "temp_roll_std_6h",
+        "importance": 0.00115
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.447,
+       -6.008,
+       -5.57,
+       -5.131,
+       -4.693,
+       -4.254,
+       -3.816,
+       -3.377,
+       -2.939,
+       -2.5,
+       -2.062,
+       -1.623,
+       -1.185,
+       -0.746,
+       -0.308,
+       0.131,
+       0.569,
+       1.008,
+       1.446,
+       1.885,
+       2.323,
+       2.762,
+       3.2,
+       3.639,
+       4.077
+      ],
+      "counts": [
+       1,
+       0,
+       2,
+       1,
+       5,
+       5,
+       6,
+       12,
+       17,
+       22,
+       36,
+       70,
+       149,
+       412,
+       628,
+       559,
+       366,
+       190,
+       78,
+       30,
+       5,
+       5,
+       2,
+       2
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 0.9
+    },
+    "6": {
+     "metrics": {
+      "validation": {
+       "n": 2572,
+       "mae": 1.0181,
+       "mse": 1.9137,
+       "rmse": 1.3834,
+       "r2": 0.8208
+      },
+      "test": {
+       "n": 2602,
+       "mae": 0.8841,
+       "mse": 1.4021,
+       "rmse": 1.1841,
+       "r2": 0.8695
+      }
+     },
+     "skill_vs_persistence_mae_pct": 76.71,
+     "skill_vs_diurnal_persistence_mae_pct": 4.66,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 1.0462,
+      "mae_std": 0.1461,
+      "mae_per_fold": [
+       1.2357,
+       0.88,
+       1.023
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.4047,
+      "upper_offset": 1.7423,
+      "n_calibration": 2572,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8593
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "hour_cos",
+        "importance": 0.70747
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.11533
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.06482
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.03259
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.02035
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.01464
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.01286
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.01128
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.00651
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.00409
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.00147
+       },
+       {
+        "feature": "temp_roll_std_6h",
+        "importance": 0.00131
+       },
+       {
+        "feature": "wind_speed_10m",
+        "importance": 0.00106
+       },
+       {
+        "feature": "temp_lag_6h",
+        "importance": 0.00086
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.00085
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.44,
+       -5.978,
+       -5.517,
+       -5.055,
+       -4.593,
+       -4.132,
+       -3.67,
+       -3.208,
+       -2.747,
+       -2.285,
+       -1.823,
+       -1.362,
+       -0.9,
+       -0.438,
+       0.023,
+       0.485,
+       0.947,
+       1.408,
+       1.87,
+       2.332,
+       2.794,
+       3.255,
+       3.717,
+       4.179,
+       4.64
+      ],
+      "counts": [
+       4,
+       1,
+       1,
+       4,
+       6,
+       6,
+       11,
+       16,
+       27,
+       40,
+       66,
+       117,
+       244,
+       406,
+       549,
+       461,
+       323,
+       163,
+       90,
+       43,
+       12,
+       4,
+       6,
+       2
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 0.8
+    },
+    "12": {
+     "metrics": {
+      "validation": {
+       "n": 2565,
+       "mae": 1.1111,
+       "mse": 2.2954,
+       "rmse": 1.5151,
+       "r2": 0.7852
+      },
+      "test": {
+       "n": 2601,
+       "mae": 1.058,
+       "mse": 2.0286,
+       "rmse": 1.4243,
+       "r2": 0.8112
+      }
+     },
+     "skill_vs_persistence_mae_pct": 79.85,
+     "skill_vs_diurnal_persistence_mae_pct": -14.05,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 1.3566,
+      "mae_std": 0.1946,
+      "mae_per_fold": [
+       1.5962,
+       1.1195,
+       1.3539
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.6626,
+      "upper_offset": 1.7412,
+      "n_calibration": 2565,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8178
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "shortwave_radiation",
+        "importance": 0.52681
+       },
+       {
+        "feature": "hour_cos",
+        "importance": 0.35158
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.03373
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.02368
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.02089
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.00921
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.00838
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.00655
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.00607
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.00469
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.00292
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.00206
+       },
+       {
+        "feature": "temp_roll_std_6h",
+        "importance": 0.00131
+       },
+       {
+        "feature": "temp_lag_12h",
+        "importance": 0.00046
+       },
+       {
+        "feature": "pressure_msl",
+        "importance": 0.00033
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -8.159,
+       -7.597,
+       -7.036,
+       -6.474,
+       -5.913,
+       -5.351,
+       -4.789,
+       -4.228,
+       -3.666,
+       -3.105,
+       -2.543,
+       -1.982,
+       -1.42,
+       -0.858,
+       -0.297,
+       0.265,
+       0.826,
+       1.388,
+       1.949,
+       2.511,
+       3.073,
+       3.634,
+       4.196,
+       4.757,
+       5.319
+      ],
+      "counts": [
+       1,
+       1,
+       4,
+       3,
+       4,
+       4,
+       9,
+       17,
+       27,
+       40,
+       65,
+       116,
+       203,
+       366,
+       469,
+       505,
+       393,
+       187,
+       109,
+       46,
+       18,
+       9,
+       2,
+       3
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 0.8
+    },
+    "24": {
+     "metrics": {
+      "validation": {
+       "n": 2551,
+       "mae": 0.9909,
+       "mse": 2.0694,
+       "rmse": 1.4385,
+       "r2": 0.8057
+      },
+      "test": {
+       "n": 2600,
+       "mae": 0.9091,
+       "mse": 1.6224,
+       "rmse": 1.2737,
+       "r2": 0.8491
+      }
+     },
+     "skill_vs_persistence_mae_pct": 2.02,
+     "skill_vs_diurnal_persistence_mae_pct": 2.02,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.9996,
+      "mae_std": 0.1644,
+      "mae_per_fold": [
+       1.2164,
+       0.8185,
+       0.964
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.4967,
+      "upper_offset": 1.6033,
+      "n_calibration": 2551,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8312
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "temp_diff_24h",
+        "importance": 0.46526
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.1106
+       },
+       {
+        "feature": "pressure_msl",
+        "importance": 0.09981
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.04351
+       },
+       {
+        "feature": "precip_sum_6h",
+        "importance": 0.0421
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.03623
+       },
+       {
+        "feature": "temp_roll_mean_3h",
+        "importance": 0.03473
+       },
+       {
+        "feature": "temp_roll_mean_24h",
+        "importance": 0.03077
+       },
+       {
+        "feature": "temp_lag_6h",
+        "importance": 0.02436
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.02362
+       },
+       {
+        "feature": "wind_speed_10m",
+        "importance": 0.02056
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.01361
+       },
+       {
+        "feature": "temp_lag_168h",
+        "importance": 0.0125
+       },
+       {
+        "feature": "wind_dir_sin",
+        "importance": 0.01196
+       },
+       {
+        "feature": "wind_dir_cos",
+        "importance": 0.01106
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.864,
+       -6.371,
+       -5.877,
+       -5.384,
+       -4.891,
+       -4.398,
+       -3.904,
+       -3.411,
+       -2.918,
+       -2.424,
+       -1.931,
+       -1.438,
+       -0.944,
+       -0.451,
+       0.042,
+       0.536,
+       1.029,
+       1.522,
+       2.016,
+       2.509,
+       3.002,
+       3.496,
+       3.989,
+       4.482,
+       4.976
+      ],
+      "counts": [
+       2,
+       1,
+       5,
+       3,
+       10,
+       10,
+       22,
+       24,
+       47,
+       69,
+       91,
+       148,
+       316,
+       547,
+       475,
+       416,
+       209,
+       114,
+       52,
+       20,
+       8,
+       2,
+       5,
+       4
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 0.8
+    }
+   },
+   "params": {
+    "1": {
+     "max_depth": 6,
+     "min_samples_leaf": 60
+    },
+    "3": {
+     "max_depth": 10,
+     "min_samples_leaf": 60
+    },
+    "6": {
+     "max_depth": 10,
+     "min_samples_leaf": 60
+    },
+    "12": {
+     "max_depth": 10,
+     "min_samples_leaf": 60
+    },
+    "24": {
+     "max_depth": 6,
+     "min_samples_leaf": 60
+    }
+   },
+   "artifact": {
+    "file": "decision_tree.joblib",
+    "size_bytes": 29347
+   }
+  },
+  "random_forest": {
+   "horizons": {
+    "1": {
+     "metrics": {
+      "validation": {
+       "n": 2578,
+       "mae": 0.4404,
+       "mse": 0.5196,
+       "rmse": 0.7208,
+       "r2": 0.9513
+      },
+      "test": {
+       "n": 2603,
+       "mae": 0.3391,
+       "mse": 0.2935,
+       "rmse": 0.5417,
+       "r2": 0.9727
+      }
+     },
+     "skill_vs_persistence_mae_pct": 56.35,
+     "skill_vs_diurnal_persistence_mae_pct": 63.42,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.3716,
+      "mae_std": 0.0557,
+      "mae_per_fold": [
+       0.3791,
+       0.2998,
+       0.4357
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -0.5727,
+      "upper_offset": 0.6681,
+      "n_calibration": 2578,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8613
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "temp_diff_1h",
+        "importance": 0.31557
+       },
+       {
+        "feature": "hour_cos",
+        "importance": 0.11134
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.10411
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.10346
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.07237
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.05135
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.04458
+       },
+       {
+        "feature": "temp_lag_6h",
+        "importance": 0.0287
+       },
+       {
+        "feature": "temp_roll_mean_6h",
+        "importance": 0.02385
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.01881
+       },
+       {
+        "feature": "shortwave_radiation",
+        "importance": 0.01739
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.01642
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.01372
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.00965
+       },
+       {
+        "feature": "pressure_msl",
+        "importance": 0.00639
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.524,
+       -6.121,
+       -5.718,
+       -5.315,
+       -4.912,
+       -4.508,
+       -4.105,
+       -3.702,
+       -3.299,
+       -2.896,
+       -2.493,
+       -2.09,
+       -1.686,
+       -1.283,
+       -0.88,
+       -0.477,
+       -0.074,
+       0.329,
+       0.733,
+       1.136,
+       1.539,
+       1.942,
+       2.345,
+       2.748,
+       3.151
+      ],
+      "counts": [
+       1,
+       0,
+       1,
+       0,
+       0,
+       3,
+       0,
+       1,
+       0,
+       5,
+       8,
+       14,
+       22,
+       38,
+       162,
+       638,
+       1186,
+       397,
+       88,
+       27,
+       6,
+       2,
+       1,
+       3
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 3.5
+    },
+    "3": {
+     "metrics": {
+      "validation": {
+       "n": 2575,
+       "mae": 0.7705,
+       "mse": 1.2313,
+       "rmse": 1.1097,
+       "r2": 0.8847
+      },
+      "test": {
+       "n": 2603,
+       "mae": 0.5978,
+       "mse": 0.7282,
+       "rmse": 0.8534,
+       "r2": 0.9322
+      }
+     },
+     "skill_vs_persistence_mae_pct": 71.49,
+     "skill_vs_diurnal_persistence_mae_pct": 35.52,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.6838,
+      "mae_std": 0.0973,
+      "mae_per_fold": [
+       0.6964,
+       0.5589,
+       0.7961
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.0203,
+      "upper_offset": 1.2363,
+      "n_calibration": 2575,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8701
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "hour_cos",
+        "importance": 0.31609
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.21891
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.0964
+       },
+       {
+        "feature": "temp_diff_1h",
+        "importance": 0.06744
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.05908
+       },
+       {
+        "feature": "temp_roll_mean_6h",
+        "importance": 0.05624
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.03141
+       },
+       {
+        "feature": "shortwave_radiation",
+        "importance": 0.02227
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.02221
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.01809
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.0129
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.01211
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.01163
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.00896
+       },
+       {
+        "feature": "temp_roll_mean_24h",
+        "importance": 0.00486
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -5.52,
+       -5.125,
+       -4.73,
+       -4.335,
+       -3.94,
+       -3.545,
+       -3.15,
+       -2.755,
+       -2.36,
+       -1.965,
+       -1.57,
+       -1.175,
+       -0.78,
+       -0.385,
+       0.01,
+       0.405,
+       0.8,
+       1.195,
+       1.59,
+       1.985,
+       2.38,
+       2.775,
+       3.17,
+       3.565,
+       3.96
+      ],
+      "counts": [
+       2,
+       0,
+       3,
+       3,
+       1,
+       14,
+       16,
+       6,
+       18,
+       23,
+       64,
+       110,
+       268,
+       589,
+       637,
+       449,
+       232,
+       97,
+       47,
+       13,
+       5,
+       3,
+       1,
+       2
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 4.8
+    },
+    "6": {
+     "metrics": {
+      "validation": {
+       "n": 2572,
+       "mae": 0.9126,
+       "mse": 1.5921,
+       "rmse": 1.2618,
+       "r2": 0.851
+      },
+      "test": {
+       "n": 2602,
+       "mae": 0.7678,
+       "mse": 1.1002,
+       "rmse": 1.0489,
+       "r2": 0.8976
+      }
+     },
+     "skill_vs_persistence_mae_pct": 79.78,
+     "skill_vs_diurnal_persistence_mae_pct": 17.21,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.8816,
+      "mae_std": 0.0921,
+      "mae_per_fold": [
+       0.9629,
+       0.7529,
+       0.9291
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.1766,
+      "upper_offset": 1.585,
+      "n_calibration": 2572,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8605
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "hour_cos",
+        "importance": 0.51494
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.12369
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.07417
+       },
+       {
+        "feature": "temp_roll_mean_6h",
+        "importance": 0.06772
+       },
+       {
+        "feature": "temp_roll_mean_3h",
+        "importance": 0.03421
+       },
+       {
+        "feature": "temp_lag_1h",
+        "importance": 0.02721
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.01955
+       },
+       {
+        "feature": "temp_diff_1h",
+        "importance": 0.01701
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.01451
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.01367
+       },
+       {
+        "feature": "temp_lag_12h",
+        "importance": 0.01354
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.01205
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.0104
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.00975
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.0097
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -5.778,
+       -5.371,
+       -4.964,
+       -4.556,
+       -4.149,
+       -3.742,
+       -3.335,
+       -2.928,
+       -2.52,
+       -2.113,
+       -1.706,
+       -1.299,
+       -0.892,
+       -0.484,
+       -0.077,
+       0.33,
+       0.737,
+       1.144,
+       1.552,
+       1.959,
+       2.366,
+       2.773,
+       3.18,
+       3.588,
+       3.995
+      ],
+      "counts": [
+       3,
+       3,
+       1,
+       6,
+       4,
+       4,
+       15,
+       17,
+       23,
+       30,
+       69,
+       98,
+       209,
+       407,
+       524,
+       497,
+       322,
+       197,
+       88,
+       52,
+       20,
+       6,
+       2,
+       5
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 4.1
+    },
+    "12": {
+     "metrics": {
+      "validation": {
+       "n": 2565,
+       "mae": 0.9993,
+       "mse": 1.8652,
+       "rmse": 1.3657,
+       "r2": 0.8254
+      },
+      "test": {
+       "n": 2601,
+       "mae": 0.8984,
+       "mse": 1.5021,
+       "rmse": 1.2256,
+       "r2": 0.8602
+      }
+     },
+     "skill_vs_persistence_mae_pct": 82.89,
+     "skill_vs_diurnal_persistence_mae_pct": 3.16,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 1.0136,
+      "mae_std": 0.1553,
+      "mae_per_fold": [
+       1.1724,
+       0.8028,
+       1.0656
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.3592,
+      "upper_offset": 1.5532,
+      "n_calibration": 2565,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8247
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "shortwave_radiation",
+        "importance": 0.21526
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.17304
+       },
+       {
+        "feature": "temp_lag_12h",
+        "importance": 0.17046
+       },
+       {
+        "feature": "hour_cos",
+        "importance": 0.13038
+       },
+       {
+        "feature": "temp_lag_1h",
+        "importance": 0.07316
+       },
+       {
+        "feature": "temp_lag_24h",
+        "importance": 0.04202
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.03494
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.02415
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.02388
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.02236
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.01527
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.01386
+       },
+       {
+        "feature": "temp_roll_mean_3h",
+        "importance": 0.01121
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.00994
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.00862
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -7.495,
+       -6.989,
+       -6.483,
+       -5.977,
+       -5.471,
+       -4.965,
+       -4.459,
+       -3.953,
+       -3.447,
+       -2.941,
+       -2.435,
+       -1.929,
+       -1.423,
+       -0.917,
+       -0.411,
+       0.095,
+       0.601,
+       1.107,
+       1.613,
+       2.119,
+       2.625,
+       3.131,
+       3.637,
+       4.143,
+       4.649
+      ],
+      "counts": [
+       1,
+       1,
+       2,
+       2,
+       3,
+       6,
+       9,
+       15,
+       16,
+       39,
+       42,
+       70,
+       147,
+       312,
+       458,
+       577,
+       423,
+       265,
+       128,
+       52,
+       21,
+       5,
+       3,
+       4
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 4.3
+    },
+    "24": {
+     "metrics": {
+      "validation": {
+       "n": 2551,
+       "mae": 0.9396,
+       "mse": 1.859,
+       "rmse": 1.3634,
+       "r2": 0.8255
+      },
+      "test": {
+       "n": 2600,
+       "mae": 0.887,
+       "mse": 1.5036,
+       "rmse": 1.2262,
+       "r2": 0.8601
+      }
+     },
+     "skill_vs_persistence_mae_pct": 4.4,
+     "skill_vs_diurnal_persistence_mae_pct": 4.4,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.8664,
+      "mae_std": 0.0548,
+      "mae_per_fold": [
+       0.893,
+       0.79,
+       0.9161
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.389,
+      "upper_offset": 1.5015,
+      "n_calibration": 2551,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8212
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "temp_diff_24h",
+        "importance": 0.24548
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.06968
+       },
+       {
+        "feature": "temp_roll_mean_24h",
+        "importance": 0.05638
+       },
+       {
+        "feature": "pressure_msl",
+        "importance": 0.05461
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.04904
+       },
+       {
+        "feature": "temp_lag_168h",
+        "importance": 0.04086
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.03895
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.03129
+       },
+       {
+        "feature": "temp_roll_mean_3h",
+        "importance": 0.02987
+       },
+       {
+        "feature": "wind_speed_10m",
+        "importance": 0.02847
+       },
+       {
+        "feature": "precip_sum_6h",
+        "importance": 0.02775
+       },
+       {
+        "feature": "wind_dir_sin",
+        "importance": 0.02396
+       },
+       {
+        "feature": "temp_diff_1h",
+        "importance": 0.02039
+       },
+       {
+        "feature": "wind_dir_cos",
+        "importance": 0.01927
+       },
+       {
+        "feature": "temp_lag_1h",
+        "importance": 0.01904
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.4,
+       -5.923,
+       -5.446,
+       -4.969,
+       -4.492,
+       -4.015,
+       -3.539,
+       -3.062,
+       -2.585,
+       -2.108,
+       -1.631,
+       -1.154,
+       -0.677,
+       -0.2,
+       0.277,
+       0.754,
+       1.23,
+       1.707,
+       2.184,
+       2.661,
+       3.138,
+       3.615,
+       4.092,
+       4.569,
+       5.046
+      ],
+      "counts": [
+       3,
+       3,
+       2,
+       11,
+       8,
+       10,
+       20,
+       32,
+       51,
+       66,
+       113,
+       214,
+       358,
+       553,
+       476,
+       363,
+       163,
+       92,
+       38,
+       9,
+       8,
+       1,
+       4,
+       2
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 4.6
+    }
+   },
+   "params": {
+    "1": {
+     "max_depth": 10,
+     "min_samples_leaf": 20
+    },
+    "3": {
+     "max_depth": 14,
+     "min_samples_leaf": 20
+    },
+    "6": {
+     "max_depth": 14,
+     "min_samples_leaf": 20
+    },
+    "12": {
+     "max_depth": 14,
+     "min_samples_leaf": 20
+    },
+    "24": {
+     "max_depth": 10,
+     "min_samples_leaf": 50
+    }
+   },
+   "artifact": {
+    "file": "random_forest.joblib",
+    "size_bytes": 2469455
+   }
+  },
+  "gradient_boosting": {
+   "horizons": {
+    "1": {
+     "metrics": {
+      "validation": {
+       "n": 2578,
+       "mae": 0.4408,
+       "mse": 0.5287,
+       "rmse": 0.7271,
+       "r2": 0.9504
+      },
+      "test": {
+       "n": 2603,
+       "mae": 0.356,
+       "mse": 0.314,
+       "rmse": 0.5603,
+       "r2": 0.9708
+      }
+     },
+     "skill_vs_persistence_mae_pct": 54.18,
+     "skill_vs_diurnal_persistence_mae_pct": 61.6,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.4201,
+      "mae_std": 0.0779,
+      "mae_per_fold": [
+       0.4963,
+       0.3131,
+       0.451
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -0.5073,
+      "upper_offset": 0.6939,
+      "n_calibration": 2578,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.854
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "temp_diff_1h",
+        "importance": 0.45639
+       },
+       {
+        "feature": "hour_cos",
+        "importance": 0.14899
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.1106
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.06947
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.03174
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.02592
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.02547
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.0195
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.01546
+       },
+       {
+        "feature": "shortwave_radiation",
+        "importance": 0.01195
+       },
+       {
+        "feature": "temp_diff_24h",
+        "importance": 0.01012
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.00878
+       },
+       {
+        "feature": "cloud_cover",
+        "importance": 0.00829
+       },
+       {
+        "feature": "pressure_msl",
+        "importance": 0.00747
+       },
+       {
+        "feature": "temp_lag_6h",
+        "importance": 0.00668
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.727,
+       -6.315,
+       -5.903,
+       -5.492,
+       -5.08,
+       -4.668,
+       -4.257,
+       -3.845,
+       -3.433,
+       -3.022,
+       -2.61,
+       -2.198,
+       -1.787,
+       -1.375,
+       -0.963,
+       -0.551,
+       -0.14,
+       0.272,
+       0.684,
+       1.095,
+       1.507,
+       1.919,
+       2.33,
+       2.742,
+       3.154
+      ],
+      "counts": [
+       1,
+       0,
+       1,
+       0,
+       0,
+       1,
+       2,
+       1,
+       0,
+       4,
+       10,
+       10,
+       17,
+       37,
+       107,
+       531,
+       1154,
+       557,
+       123,
+       29,
+       11,
+       1,
+       3,
+       3
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 20.6
+    },
+    "3": {
+     "metrics": {
+      "validation": {
+       "n": 2575,
+       "mae": 0.7757,
+       "mse": 1.2624,
+       "rmse": 1.1236,
+       "r2": 0.8818
+      },
+      "test": {
+       "n": 2603,
+       "mae": 0.6131,
+       "mse": 0.7586,
+       "rmse": 0.871,
+       "r2": 0.9293
+      }
+     },
+     "skill_vs_persistence_mae_pct": 70.76,
+     "skill_vs_diurnal_persistence_mae_pct": 33.88,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.7239,
+      "mae_std": 0.0935,
+      "mae_per_fold": [
+       0.7872,
+       0.5916,
+       0.7928
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.0249,
+      "upper_offset": 1.2662,
+      "n_calibration": 2575,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8717
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "hour_cos",
+        "importance": 0.42966
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.37641
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.05073
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.03264
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.02983
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.02787
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.01545
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.00386
+       },
+       {
+        "feature": "shortwave_radiation",
+        "importance": 0.00383
+       },
+       {
+        "feature": "pressure_msl",
+        "importance": 0.00363
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.0036
+       },
+       {
+        "feature": "temp_roll_std_6h",
+        "importance": 0.00357
+       },
+       {
+        "feature": "precip_sum_6h",
+        "importance": 0.00318
+       },
+       {
+        "feature": "temp_diff_1h",
+        "importance": 0.00307
+       },
+       {
+        "feature": "temp_diff_24h",
+        "importance": 0.00208
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -5.663,
+       -5.285,
+       -4.907,
+       -4.528,
+       -4.15,
+       -3.772,
+       -3.394,
+       -3.016,
+       -2.638,
+       -2.26,
+       -1.882,
+       -1.504,
+       -1.125,
+       -0.747,
+       -0.369,
+       0.009,
+       0.387,
+       0.765,
+       1.143,
+       1.521,
+       1.9,
+       2.278,
+       2.656,
+       3.034,
+       3.412
+      ],
+      "counts": [
+       2,
+       1,
+       3,
+       1,
+       2,
+       9,
+       15,
+       9,
+       12,
+       15,
+       34,
+       72,
+       121,
+       278,
+       556,
+       609,
+       427,
+       251,
+       113,
+       40,
+       22,
+       7,
+       1,
+       3
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 21.3
+    },
+    "6": {
+     "metrics": {
+      "validation": {
+       "n": 2572,
+       "mae": 0.9181,
+       "mse": 1.581,
+       "rmse": 1.2574,
+       "r2": 0.852
+      },
+      "test": {
+       "n": 2602,
+       "mae": 0.8095,
+       "mse": 1.1826,
+       "rmse": 1.0875,
+       "r2": 0.8899
+      }
+     },
+     "skill_vs_persistence_mae_pct": 78.68,
+     "skill_vs_diurnal_persistence_mae_pct": 12.72,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.946,
+      "mae_std": 0.1278,
+      "mae_per_fold": [
+       1.1123,
+       0.8015,
+       0.9243
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.1967,
+      "upper_offset": 1.5569,
+      "n_calibration": 2572,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8513
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "hour_cos",
+        "importance": 0.77066
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.08697
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.03024
+       },
+       {
+        "feature": "temp_lag_3h",
+        "importance": 0.0294
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.02153
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.01191
+       },
+       {
+        "feature": "temp_diff_1h",
+        "importance": 0.00873
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.00793
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.00531
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.00495
+       },
+       {
+        "feature": "temp_roll_std_6h",
+        "importance": 0.00437
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.00362
+       },
+       {
+        "feature": "precip_sum_6h",
+        "importance": 0.00263
+       },
+       {
+        "feature": "temp_diff_24h",
+        "importance": 0.00184
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.00164
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -5.562,
+       -5.161,
+       -4.76,
+       -4.359,
+       -3.958,
+       -3.556,
+       -3.155,
+       -2.754,
+       -2.353,
+       -1.952,
+       -1.551,
+       -1.15,
+       -0.749,
+       -0.348,
+       0.053,
+       0.454,
+       0.856,
+       1.257,
+       1.658,
+       2.059,
+       2.46,
+       2.861,
+       3.262,
+       3.663,
+       4.064
+      ],
+      "counts": [
+       4,
+       2,
+       2,
+       6,
+       5,
+       9,
+       12,
+       24,
+       21,
+       38,
+       75,
+       129,
+       239,
+       441,
+       473,
+       437,
+       347,
+       161,
+       96,
+       50,
+       15,
+       10,
+       4,
+       2
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 19.4
+    },
+    "12": {
+     "metrics": {
+      "validation": {
+       "n": 2565,
+       "mae": 1.0305,
+       "mse": 1.9569,
+       "rmse": 1.3989,
+       "r2": 0.8169
+      },
+      "test": {
+       "n": 2601,
+       "mae": 0.9488,
+       "mse": 1.6031,
+       "rmse": 1.2661,
+       "r2": 0.8508
+      }
+     },
+     "skill_vs_persistence_mae_pct": 81.93,
+     "skill_vs_diurnal_persistence_mae_pct": -2.27,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 1.0485,
+      "mae_std": 0.151,
+      "mae_per_fold": [
+       1.216,
+       0.85,
+       1.0795
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.4574,
+      "upper_offset": 1.6079,
+      "n_calibration": 2565,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8178
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "temperature_2m",
+        "importance": 0.24327
+       },
+       {
+        "feature": "shortwave_radiation",
+        "importance": 0.23173
+       },
+       {
+        "feature": "hour_cos",
+        "importance": 0.22963
+       },
+       {
+        "feature": "temp_lag_12h",
+        "importance": 0.14408
+       },
+       {
+        "feature": "pressure_change_6h",
+        "importance": 0.03398
+       },
+       {
+        "feature": "temp_diff_6h",
+        "importance": 0.03272
+       },
+       {
+        "feature": "hour_sin",
+        "importance": 0.02522
+       },
+       {
+        "feature": "relative_humidity_2m",
+        "importance": 0.0178
+       },
+       {
+        "feature": "humidity_roll_mean_6h",
+        "importance": 0.01553
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.01174
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.00274
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.00239
+       },
+       {
+        "feature": "dew_point_2m",
+        "importance": 0.00193
+       },
+       {
+        "feature": "pressure_change_3h",
+        "importance": 0.00181
+       },
+       {
+        "feature": "precip_sum_6h",
+        "importance": 0.00083
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -7.466,
+       -6.945,
+       -6.424,
+       -5.903,
+       -5.382,
+       -4.861,
+       -4.34,
+       -3.819,
+       -3.298,
+       -2.777,
+       -2.256,
+       -1.735,
+       -1.214,
+       -0.693,
+       -0.172,
+       0.349,
+       0.87,
+       1.391,
+       1.912,
+       2.433,
+       2.954,
+       3.475,
+       3.996,
+       4.517,
+       5.038
+      ],
+      "counts": [
+       1,
+       1,
+       2,
+       2,
+       4,
+       6,
+       9,
+       10,
+       24,
+       38,
+       58,
+       109,
+       215,
+       350,
+       519,
+       512,
+       390,
+       202,
+       81,
+       39,
+       18,
+       7,
+       1,
+       3
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 19.2
+    },
+    "24": {
+     "metrics": {
+      "validation": {
+       "n": 2551,
+       "mae": 0.9394,
+       "mse": 1.8696,
+       "rmse": 1.3673,
+       "r2": 0.8245
+      },
+      "test": {
+       "n": 2600,
+       "mae": 0.8849,
+       "mse": 1.5285,
+       "rmse": 1.2363,
+       "r2": 0.8578
+      }
+     },
+     "skill_vs_persistence_mae_pct": 4.63,
+     "skill_vs_diurnal_persistence_mae_pct": 4.63,
+     "walk_forward_cv": {
+      "folds": 3,
+      "mae_mean": 0.8792,
+      "mae_std": 0.0531,
+      "mae_per_fold": [
+       0.913,
+       0.8042,
+       0.9204
+      ]
+     },
+     "interval": {
+      "level": 0.8,
+      "lower_offset": -1.4707,
+      "upper_offset": 1.4456,
+      "n_calibration": 2551,
+      "method": "empirical residual quantiles on the held-out validation split",
+      "empirical_test_coverage": 0.8231
+     },
+     "feature_importance": {
+      "kind": "impurity-based importance (sums to 1)",
+      "items": [
+       {
+        "feature": "temp_diff_24h",
+        "importance": 0.32587
+       },
+       {
+        "feature": "temperature_2m",
+        "importance": 0.08097
+       },
+       {
+        "feature": "pressure_msl",
+        "importance": 0.06679
+       },
+       {
+        "feature": "temp_roll_mean_24h",
+        "importance": 0.06384
+       },
+       {
+        "feature": "temp_diff_3h",
+        "importance": 0.04146
+       },
+       {
+        "feature": "temp_diff_1h",
+        "importance": 0.0409
+       },
+       {
+        "feature": "precipitation",
+        "importance": 0.04041
+       },
+       {
+        "feature": "temp_roll_std_24h",
+        "importance": 0.03467
+       },
+       {
+        "feature": "humidity_roll_mean_24h",
+        "importance": 0.03216
+       },
+       {
+        "feature": "month_sin",
+        "importance": 0.02986
+       },
+       {
+        "feature": "temp_lag_168h",
+        "importance": 0.02175
+       },
+       {
+        "feature": "precip_sum_6h",
+        "importance": 0.01819
+       },
+       {
+        "feature": "wind_speed_10m",
+        "importance": 0.0171
+       },
+       {
+        "feature": "temp_lag_12h",
+        "importance": 0.01681
+       },
+       {
+        "feature": "wind_dir_cos",
+        "importance": 0.01602
+       }
+      ]
+     },
+     "residual_histogram": {
+      "bin_edges": [
+       -6.516,
+       -6.043,
+       -5.57,
+       -5.097,
+       -4.624,
+       -4.151,
+       -3.677,
+       -3.204,
+       -2.731,
+       -2.258,
+       -1.785,
+       -1.312,
+       -0.839,
+       -0.366,
+       0.107,
+       0.58,
+       1.053,
+       1.526,
+       1.999,
+       2.472,
+       2.946,
+       3.419,
+       3.892,
+       4.365,
+       4.838
+      ],
+      "counts": [
+       3,
+       2,
+       3,
+       8,
+       8,
+       13,
+       19,
+       27,
+       53,
+       47,
+       87,
+       177,
+       312,
+       519,
+       507,
+       407,
+       205,
+       111,
+       52,
+       23,
+       6,
+       4,
+       3,
+       4
+      ]
+     },
+     "deployed_model_fit": "train",
+     "fit_seconds": 16.9
+    }
+   },
+   "params": {
+    "1": {
+     "max_depth": 3,
+     "learning_rate": 0.1
+    },
+    "3": {
+     "max_depth": 3,
+     "learning_rate": 0.05
+    },
+    "6": {
+     "max_depth": 3,
+     "learning_rate": 0.1
+    },
+    "12": {
+     "max_depth": 3,
+     "learning_rate": 0.1
+    },
+    "24": {
+     "max_depth": 2,
+     "learning_rate": 0.1
+    }
+   },
+   "artifact": {
+    "file": "gradient_boosting.joblib",
+    "size_bytes": 179104
+   }
+  }
+ },
+ "metric_definitions": "MAE/MSE/RMSE/R2 on absolute temperature in deg C over the test split, forecasts issued every hour.",
+ "known_limitations": [
+  "Trained on ERA5 reanalysis; live inputs come from the Open-Meteo forecast API (best-match models), so a small distribution shift exists.",
+  "With ~2 years of data each season is seen only once or twice; the test split covers only the most recent months.",
+  "Single-city models; they must not be used for other locations."
+ ]
+}
