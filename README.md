@@ -1,7 +1,6 @@
 # SkyCast AI (`v1.0.1`) — Intelligent Live Weather Forecasting & Analytics Platform
 
-**Live Website:** [https://sky-cast-ai.onrender.com/](https://sky-cast-ai.onrender.com/) · **Repository:** [Nithin10180/Sky-Cast-AI-](https://github.com/Nithin10180/Sky-Cast-AI-)
-
+**Live Website:** 
 ## 🚀 Live Demo
 
 [![Launch SkyCast AI](https://img.shields.io/badge/Launch-SkyCast%20AI-2ea44f?style=for-the-badge&logo=render&logoColor=white)](https://sky-cast-ai.onrender.com/)
@@ -9,6 +8,9 @@
 🌐 **Live Website:** [https://sky-cast-ai.onrender.com/](https://sky-cast-ai.onrender.com/)
 
 > Hosted on Render Free. The first request may take longer after a period of inactivity.
+>
+
+**Repository:** [Nithin10180/Sky-Cast-AI-](https://github.com/Nithin10180/Sky-Cast-AI-)
 
 SkyCast AI is a zero-cost (`₹0`), full-stack weather forecasting and machine-learning portfolio platform combining global live weather access, leakage-safe offline-trained temperature models (**1, 3, 6, 12, and 24 hours ahead** for five Indian cities), historical ERA5 atmospheric analytics, CAMS air quality, automated prediction verification, Web Audio & Canvas 2D sky atmospheres, and the **SkyCast Intelligence Hub** (`/intelligence` + 12 dedicated sub-views).
 
