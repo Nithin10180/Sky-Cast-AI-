@@ -1,5 +1,14 @@
 # SkyCast AI - Intelligent Live Weather Forecasting & Analytics Platform
 
+## 🚀 Live Demo
+
+[![Launch SkyCast AI](https://img.shields.io/badge/Launch-SkyCast%20AI-2ea44f?style=for-the-badge&logo=render&logoColor=white)](https://sky-cast-ai.onrender.com/)
+
+🌐 **Live Website:** https://sky-cast-ai.onrender.com/
+
+> Hosted on Render Free. The first request may take longer
+> after a period of inactivity.
+
 Live weather for any place on Earth, plus **offline-trained machine-learning temperature forecasts** (1, 3, 6, 12 and
 24 hours ahead) for five Indian cities, historical analytics, air quality, a model-evaluation dashboard and on-demand
 verification of its own past predictions. Built to run on **free tiers only (₹0)**: FastAPI + vanilla JS, no paid API,
