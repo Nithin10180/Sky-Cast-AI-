@@ -113,12 +113,16 @@ def _normalise(results: list[dict]) -> list[dict]:
     return out
 
 
-async def reverse(lat: float, lon: float) -> dict:
+async def reverse(lat: float, lon: float, *, approximate: bool = False) -> dict:
     s = get_settings()
     if not s.nominatim_enabled:
         return {"available": False, "reason": "Reverse geocoding is disabled (set NOMINATIM_CONTACT to enable it).",
-                "label": None, "city": None, "state": None, "country": None, "country_code": None}
-    la, lo = round(lat, 2), round(lon, 2)  # city-level, and avoids sending precise coordinates
+                "label": None, "city": None, "parent_city": None, "suburb": None, "admin_context": None,
+                "state": None, "country": None, "country_code": None, "approximate": bool(approximate)}
+    # 3 decimal places (~110 m) locates suburbs/villages cleanly while avoiding street/house precision;
+    # coarse positions (>10 km device accuracy) stay at city-level precision and zoom.
+    la, lo = (round(lat, 2), round(lon, 2)) if approximate else (round(lat, 3), round(lon, 3))
+    zoom = 10 if approximate else 15
 
     async def factory() -> dict:
         global _last_nominatim_call
@@ -129,25 +133,112 @@ async def reverse(lat: float, lon: float) -> dict:
             try:
                 raw = await get_json(
                     s.nominatim_url,
-                    {"format": "jsonv2", "lat": la, "lon": lo, "zoom": 10, "addressdetails": 1, "accept-language": "en"},
+                    {"format": "jsonv2", "lat": la, "lon": lo, "zoom": zoom, "addressdetails": 1, "accept-language": "en"},
                     headers={"User-Agent": f"SkyCastAI/1.0 (student portfolio; contact: {s.nominatim_contact.strip()})"},
                     provider="Nominatim", retries=1)
             finally:
                 _last_nominatim_call = time.monotonic()
-        return _parse_reverse(raw)
+        return _parse_reverse(raw, approximate=approximate)
 
-    result, _ = await cache().fetch(("rev", la, lo), s.cache_ttl_reverse_s, factory)
+    result, _ = await cache().fetch(("rev", la, lo, zoom), s.cache_ttl_reverse_s, factory)
     return result
 
 
-def _parse_reverse(raw: Any) -> dict:
+def _clean_part(v: Any) -> str | None:
+    s = str(v).strip() if v is not None else ""
+    return s or None
+
+
+def _is_noisy_suburb(name: str, address: dict[str, Any]) -> bool:
+    low = name.lower()
+    if "corporation" in low or "municipal" in low:
+        return True
+    if low == (_clean_part(address.get("city_district")) or "").lower() and ("zone" in low or "circle" in low):
+        return True
+    return bool(re.match(r"^(ward\s+\d+|\d+\s*-)", low))
+
+
+def _dedupe_parts(*parts: str | None) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for p in parts:
+        clean = _clean_part(p)
+        if not clean:
+            continue
+        low = clean.lower()
+        if low in seen:
+            continue
+        seen.add(low)
+        out.append(clean)
+    return out
+
+
+def _parse_reverse(raw: Any, *, approximate: bool = False) -> dict:
     if not isinstance(raw, dict) or raw.get("error"):
-        return {"available": True, "label": None, "city": None, "state": None, "country": None,
-                "country_code": None, "reason": "No place found for these coordinates."}
+        return {"available": True, "label": None, "city": None, "parent_city": None, "suburb": None,
+                "admin_context": None, "state": None, "country": None, "country_code": None,
+                "approximate": bool(approximate), "reason": "No place found for these coordinates."}
     a = raw.get("address") or {}
-    city = next((a[k] for k in ("city", "town", "village", "municipality", "city_district", "suburb", "county",
-                                "state_district") if a.get(k)), None)
-    state, country = a.get("state"), a.get("country")
-    label = ", ".join(p for p in (city, state, country) if p) or raw.get("display_name")
-    return {"available": True, "label": label, "city": city, "state": state, "country": country,
-            "country_code": (a.get("country_code") or "").upper() or None, "attribution": "© OpenStreetMap contributors (Nominatim)"}
+    state = _clean_part(a.get("state"))
+    country = _clean_part(a.get("country"))
+
+    # Recognized parent city / regional hub (never reads house_number, road, residential, or postcode).
+    broader_city = next(
+        (_clean_part(a[k]) for k in ("city", "town", "municipality", "village") if _clean_part(a.get(k))
+         and not _is_noisy_suburb(str(a[k]), a)),
+        None,
+    )
+    if broader_city is None:
+        broader_city = _clean_part(a.get("state_district")) or _clean_part(a.get("county"))
+
+    main_locality: str | None = None
+    if not approximate:
+        # Prefer recognizable major suburb / town / village / municipality over small neighbourhoods or quarters.
+        for k in ("suburb", "town", "village", "municipality", "borough", "city_district"):
+            val = _clean_part(a.get(k))
+            if val and not _is_noisy_suburb(val, a):
+                main_locality = val
+                break
+        if main_locality is None:
+            for k in ("quarter", "neighbourhood", "hamlet", "locality"):
+                val = _clean_part(a.get(k))
+                if val and not _is_noisy_suburb(val, a):
+                    main_locality = val
+                    break
+
+    primary_name = main_locality or broader_city or _clean_part(a.get("county")) or state
+    # Only attach a broader parent city/district when primary_name is a sub-city locality (e.g. Bommanahalli -> Bengaluru; Shaktinagar -> Raichur).
+    parent_city: str | None = None
+    if main_locality:
+        for k in ("city", "town", "municipality", "state_district"):
+            val = _clean_part(a.get(k))
+            if not val or _is_noisy_suburb(val, a):
+                continue
+            if primary_name and val.lower() == primary_name.lower():
+                continue
+            parent_city = val
+            break
+        if parent_city is None and broader_city and broader_city.lower() != main_locality.lower():
+            parent_city = broader_city
+
+    admin_parts = _dedupe_parts(parent_city, state)
+    # Prevent state duplicating primary_name (e.g. New York, New York).
+    if primary_name:
+        admin_parts = [p for p in admin_parts if p.lower() != primary_name.lower()]
+    admin_context = ", ".join(admin_parts) or None
+    label_parts = _dedupe_parts(primary_name, parent_city, state, country)
+    label = ", ".join(label_parts) or _clean_part(raw.get("display_name"))
+
+    return {
+        "available": True,
+        "label": label,
+        "city": primary_name,
+        "parent_city": parent_city,
+        "suburb": main_locality,
+        "admin_context": admin_context,
+        "state": state,
+        "country": country,
+        "country_code": (_clean_part(a.get("country_code")) or "").upper() or None,
+        "approximate": bool(approximate),
+        "attribution": "© OpenStreetMap contributors (Nominatim)",
+    }

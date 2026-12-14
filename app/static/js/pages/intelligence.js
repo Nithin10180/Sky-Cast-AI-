@@ -306,7 +306,7 @@ async function renderAdaptive() {
     <div class="stack">
       <div class="row between">
         <div class="seg" role="group" aria-label="Forecast horizon">${hSegs}</div>
-        <span class="badge ml">${esc(ad.cityName)} · +${ad.horizon_h}h horizon</span>
+        <span class="badge ml">${appCtx.loc?.name && appCtx.loc.name.toLowerCase() !== ad.cityName.toLowerCase() ? `${esc(appCtx.loc.name)} · ML model: ${esc(ad.cityName)}` : esc(ad.cityName)} · +${ad.horizon_h}h horizon</span>
       </div>
       <div class="replay-meta-grid">
         <div class="intel-stat-card">

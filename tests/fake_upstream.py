@@ -20,8 +20,9 @@ from fastapi.responses import JSONResponse
 
 app = FastAPI(title="Fake upstream APIs (tests only)")
 STATE = {"code": 2, "is_day": None, "fail": False, "quota": False, "om_quota_only": False}
-COUNTS = {"forecast": 0, "metno": 0}
+COUNTS = {"forecast": 0, "metno": 0, "reverse": 0}
 LAST_FORECAST_PARAMS: dict = {}
+LAST_REVERSE_PARAMS: dict = {}
 TZ_OFFSET = 19800  # Asia/Kolkata; every fake place uses it
 
 PLACES = [
@@ -131,12 +132,13 @@ def set_scene(code: int = 2, is_day: int | None = None, fail: bool = False, quot
     STATE.update(code=code, is_day=is_day, fail=fail, quota=quota, om_quota_only=om_quota_only)
     COUNTS["forecast"] = 0
     COUNTS["metno"] = 0
+    COUNTS["reverse"] = 0
     return STATE
 
 
 @app.get("/__counts")
 def get_counts():
-    return {**COUNTS, "last_forecast_params": LAST_FORECAST_PARAMS}
+    return {**COUNTS, "last_forecast_params": LAST_FORECAST_PARAMS, "last_reverse_params": LAST_REVERSE_PARAMS}
 
 
 @app.get("/v1/forecast")
@@ -238,6 +240,9 @@ def air_quality(latitude: str, longitude: str, current: str = "", hourly: str = 
 
 @app.get("/reverse")
 def reverse(lat: float, lon: float, format: str = "jsonv2", zoom: int = 10, addressdetails: int = 1):
+    COUNTS["reverse"] += 1
+    LAST_REVERSE_PARAMS.clear()
+    LAST_REVERSE_PARAMS.update(lat=lat, lon=lon, zoom=zoom, addressdetails=addressdetails)
     best = min(PLACES, key=lambda p: (p[5] - lat) ** 2 + (p[6] - lon) ** 2)
     if (best[5] - lat) ** 2 + (best[6] - lon) ** 2 > 4:
         return {"error": "Unable to geocode"}

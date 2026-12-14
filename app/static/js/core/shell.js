@@ -3,12 +3,12 @@
      boot(async (loc, ctx) => { ...fetch with ctx.signal, render, ctx.report({ meta, location }) })
    `load` runs on first paint, whenever the place changes, on manual refresh and on the 10-minute auto-refresh. */
 import { api, isAbort } from "./api.js";
-import { DEFAULT_LOCATION, applyMotion, applyTheme, isFavourite, loadStoredLocation, on, placeLabel, resolvedTheme,
+import { DEFAULT_LOCATION, applyMotion, applyTheme, isFavourite, loadStoredLocation, normaliseLocation, on, placeLabel, resolvedTheme,
   setLocation, setPreviewScene, setTheme, setUnits, setWeatherFx, state, storage, toggleFavourite } from "./store.js";
 import { fmtClock, fmtTempUnit, localNowIso, timeAgo } from "./format.js";
 import { $, $$, icons, setBusy, toast } from "./ui.js";
 import { attachSearch } from "./search.js";
-import { GEO_MESSAGES, GeoError, detectLocation, permissionState } from "./geolocate.js";
+import { GEO_MESSAGES, GeoError, detectLocation } from "./geolocate.js";
 import { PREVIEW_DEFAULTS, initBackground, onLightning, setScene } from "./background.js";
 import { getAudioStatus, onAudioStatus, setAudioOptions, setAudioScene, triggerSampleBurst, triggerThunder, tryAutoResumeAudio, unlockAudio } from "./audio.js";
 
@@ -150,12 +150,12 @@ export async function boot(load, { needsLocation = true, providesScene = false }
 
   ctx.retry = () => run({ force: true });
 
-  /* ---- initial location ---- */
-  if (!needsLocation) { els.bar.hidden = true; state.location = loadStoredLocation() || { ...DEFAULT_LOCATION }; }
+  /* ---- initial location: always default new sessions to Bengaluru without requesting geolocation ---- */
+  if (!needsLocation) { els.bar.hidden = true; state.location = loadStoredLocation() || normaliseLocation(DEFAULT_LOCATION); }
   else {
     const stored = loadStoredLocation();
     if (stored) { setLocation(stored, { silent: true }); }
-    else { await firstVisitLocation(); }
+    else { state.location = normaliseLocation(DEFAULT_LOCATION); }
   }
   paintLocation();
 
@@ -166,13 +166,31 @@ export async function boot(load, { needsLocation = true, providesScene = false }
   els.fav.addEventListener("click", () => { const on_ = toggleFavourite(state.location); toast(on_ ? "Saved to favourites." : "Removed from favourites.", "info", 2500); paintLocation(); });
 
   const locate = $("#locate-btn");
+  const locateLbl = $(".locate-label", locate);
+  let locating = false;
   locate.addEventListener("click", async () => {
+    if (locating) return;
+    locating = true;
     setBusy(locate, true);
+    if (locateLbl) locateLbl.textContent = "Detecting…";
     try {
-      const loc = await detectLocation(); storage.ls.set("skycast.asked", true);
+      const loc = await detectLocation();
       setLocation(loc);
-      toast(loc.approximate ? `Location found, but it's only accurate to about ${Math.round(loc.accuracyKm)} km.` : `Using your location: ${placeLabel(loc)}.`, loc.approximate ? "warn" : "ok");
-    } catch (e) { reportGeoError(e); } finally { setBusy(locate, false); icons(locate); }
+      const accTxt = typeof loc.accuracyKm === "number"
+        ? (loc.accuracyKm < 1 ? ` (±${Math.max(10, Math.round(loc.accuracyKm * 1000))} m)` : ` (±${loc.accuracyKm.toFixed(1)} km)`)
+        : "";
+      toast(
+        loc.approximate
+          ? `Using approximate location: ${placeLabel(loc)}${accTxt}.`
+          : `Using your location: ${placeLabel(loc)}${accTxt}.`,
+        loc.approximate ? "warn" : "ok",
+      );
+    } catch (e) { reportGeoError(e); } finally {
+      locating = false;
+      if (locateLbl) locateLbl.textContent = "Use my location";
+      setBusy(locate, false);
+      icons(locate);
+    }
   });
 
   const refresh = $("#refresh-btn");
@@ -198,25 +216,7 @@ function syncUnitButtons() {
 }
 
 export function reportGeoError(e) {
-  const code = e instanceof GeoError ? e.code : "unavailable";
   toast(e instanceof GeoError ? e.message : GEO_MESSAGES.unavailable, "warn", 8000);
-  if (code !== "timeout") $("#global-search")?.focus();
-}
-
-async function firstVisitLocation() {
-  const asked = storage.ls.get("skycast.asked", false);
-  const perm = await permissionState();
-  const name = $("#loc-name"); if (name) name.textContent = "Detecting your location…";
-  if (perm === "granted" || (perm === "prompt" && !asked) || perm === "unknown" && !asked) {
-    storage.ls.set("skycast.asked", true);
-    try { const loc = await detectLocation(); setLocation(loc, { silent: true }); toast(`Using your location: ${placeLabel(loc)}.`, "ok", 3500); return; }
-    catch (e) { reportGeoError(e); toast(`Showing ${DEFAULT_LOCATION.name} for now. Search for a city to change it.`, "info", 6000); }
-  }
-  else if (perm === "denied" && !asked) {
-    storage.ls.set("skycast.asked", true);
-    toast(`${GEO_MESSAGES.denied} Showing ${DEFAULT_LOCATION.name} for now.`, "info", 9000);
-  }
-  setLocation({ ...DEFAULT_LOCATION }, { silent: true });
 }
 
 function setupNavigation() {

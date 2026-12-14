@@ -8,7 +8,7 @@ import { createMap, pinIcon } from "../core/mapkit.js";
 let map = null, cityLayer = null, pointMarker = null, markers = null, config = null, overlay = null, picked = null, lastPoint = null, seq = 0;
 
 const wrapLon = (lon) => ((((lon + 180) % 360) + 360) % 360) - 180;
-const r2 = (n) => Math.round(n * 100) / 100;
+const r3 = (n) => Math.round(n * 1000) / 1000;
 
 function popupHtml(m) {
   return `<div class="popup-title">${esc(m.name)}</div><div class="faint" style="margin-bottom:4px">${esc([m.state, m.country].filter(Boolean).join(", "))}</div>
@@ -69,7 +69,7 @@ async function showPoint(lat, lon, { label = null, keepView = true } = {}) {
     if (mine !== seq) return;
     const c = cur.current, name = label || (rev && rev.available && rev.city ? rev.city : null) || `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
     const full = label || (rev && rev.available ? rev.label : `Latitude ${lat.toFixed(2)}, longitude ${lon.toFixed(2)}`);
-    picked = { name, admin1: rev && rev.state ? rev.state : "", country: rev && rev.country ? rev.country : "", lat, lon, source: "map" };
+    picked = { name, admin1: (rev && (rev.admin_context || rev.state)) || "", country: rev && rev.country ? rev.country : "", lat, lon, source: "map" };
     pointMarker = window.L.marker([lat, lon], { icon: pinIcon(fmtTemp(c.temperature_c), "selected"), keyboard: false }).addTo(map);
     lastPoint = { lat, lon, cur, full, label, sup };
     paintPointPanel(lastPoint);
@@ -82,7 +82,7 @@ function ensureMap(loc) {
   const box = $("#map");
   if (!window.L) { setHtml(box, emptyState("map", "Map unavailable", "The map library didn't load. Check your connection and reload the page.")); return; }
   map = createMap(box, { lat: loc.lat, lon: loc.lon, zoom: 6 });
-  map.on("click", (e) => showPoint(r2(e.latlng.lat), r2(wrapLon(e.latlng.lng))));
+  map.on("click", (e) => showPoint(r3(e.latlng.lat), r3(wrapLon(e.latlng.lng))));
   map.on("popupopen", (e) => {
     const b = e.popup.getElement() && e.popup.getElement().querySelector("[data-use]"); if (!b) return;
     b.addEventListener("click", () => {

@@ -39,7 +39,7 @@ Full per-city tables, walk-forward CV, and figures live in [docs/RESULTS.md](doc
 
 | Check | Result |
 |---|---|
-| `python -m pytest -ra` (offline fake upstream, `requirements-dev.txt` + `requirements-ml.txt`) | **237 passed, 3 skipped, 0 failed** (`3` skips = opt-in `SKYCAST_LIVE=1` live-API tests; includes `429` cooldown + MET Norway fallback tests) |
+| `python -m pytest -ra` (offline fake upstream, `requirements-dev.txt` + `requirements-ml.txt`) | **240 passed, 3 skipped, 0 failed** (`3` skips = opt-in `SKYCAST_LIVE=1` live-API tests; includes `429` cooldown, MET Norway fallback, and high-accuracy locality tests) |
 | `$env:SKYCAST_LIVE="1"; python -m pytest -m live -ra` | **3 passed, 237 deselected, 0 failed** in `18.76s` against real Open-Meteo APIs (plus live MET Norway fallback `10/10` city verification) |
 | `python scripts/live_smoke_test.py` | **6/6 PASS** (`health`, `search`, `current`, `forecast`, `air quality`, `map markers`, prior baseline pass) |
 | `python -m pip check` · `compileall` · `node --check` · `artifacts/manifest.json` SHA-256 check | All passed (`0` broken dependencies, `0` JS errors, **100/100** estimators & 10 metadata JSONs SHA-256 verified) |

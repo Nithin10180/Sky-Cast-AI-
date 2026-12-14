@@ -275,3 +275,59 @@ def test_metno_symbol_mapping_and_unavailable_fields_stay_honest():
     b = parse_metno_bundle(sample, 12.97, 77.59)
     assert b["current"]["wind_speed_10m"] == 10.8
     assert b["hourly"]["visibility"][0] is None and b["daily"]["sunrise"][0] is None
+
+
+def test_reverse_geocode_uses_locality_precision_and_zoom(client, upstream):
+    import httpx
+    r1 = client.get("/api/location/reverse", params={"lat": 12.90234, "lon": 77.62418})
+    assert r1.status_code == 200 and r1.json()["approximate"] is False
+    c1 = httpx.get(f"{upstream}/__counts", timeout=5).json()["last_reverse_params"]
+    assert c1["lat"] == 12.902 and c1["lon"] == 77.624 and c1["zoom"] == 15
+
+    r2 = client.get("/api/location/reverse", params={"lat": 12.90234, "lon": 77.62418, "approx": True})
+    assert r2.status_code == 200 and r2.json()["approximate"] is True
+    c2 = httpx.get(f"{upstream}/__counts", timeout=5).json()["last_reverse_params"]
+    assert c2["lat"] == 12.9 and c2["lon"] == 77.62 and c2["zoom"] == 10
+
+
+def test_parse_reverse_extracts_suburbs_villages_international_and_hides_addresses():
+    from app.services.geocoding_service import _parse_reverse
+
+    bomma = _parse_reverse({"address": {
+        "house_number": "42", "road": "1st Cross Rajiv Gandhi Nagar", "neighbourhood": "Rajiv Gandhi Nagar",
+        "suburb": "Bommanahalli", "city_district": "Bengaluru South City Corporation",
+        "city": "Bengaluru", "state_district": "Bengaluru Urban", "state": "Karnataka", "country": "India", "country_code": "in",
+    }})
+    assert bomma["city"] == "Bommanahalli" and bomma["parent_city"] == "Bengaluru"
+    assert bomma["label"] == "Bommanahalli, Bengaluru, Karnataka, India"
+    assert "42" not in bomma["label"] and "1st Cross" not in bomma["label"] and "Corporation" not in bomma["label"]
+
+    btm = _parse_reverse({"address": {
+        "neighbourhood": "Kuvempu Nagar", "suburb": "BTM Layout",
+        "city_district": "Bengaluru South City Corporation", "city": "Bengaluru", "state": "Karnataka", "country": "India",
+    }})
+    assert btm["city"] == "BTM Layout" and btm["label"] == "BTM Layout, Bengaluru, Karnataka, India"
+
+    ecity = _parse_reverse({"address": {
+        "neighbourhood": "Doddathoguru", "town": "Electronic City", "county": "Bangalore South",
+        "state_district": "Bengaluru Urban", "state": "Karnataka", "country": "India",
+    }})
+    assert ecity["city"] == "Electronic City" and ecity["parent_city"] == "Bengaluru Urban"
+
+    for v in ("Shaktinagar", "Devasugur"):
+        rural = _parse_reverse({"address": {
+            "village": v, "county": "Rayachuru taluku", "state_district": "Raichur", "state": "Karnataka", "country": "India",
+        }})
+        assert rural["city"] == v and rural["parent_city"] == "Raichur"
+        assert rural["label"] == f"{v}, Raichur, Karnataka, India" and "taluku" not in rural["label"].lower()
+
+    london = _parse_reverse({"address": {
+        "suburb": "Greenwich", "city": "London", "state": "England", "country": "United Kingdom", "country_code": "gb",
+    }})
+    assert london["label"] == "Greenwich, London, England, United Kingdom"
+
+    ny = _parse_reverse({"address": {"city": "New York", "state": "New York", "country": "United States"}})
+    assert ny["label"] == "New York, United States"
+
+    coarse = _parse_reverse({"address": {"suburb": "Bommanahalli", "city": "Bengaluru", "state_district": "Bengaluru Urban", "state": "Karnataka", "country": "India"}}, approximate=True)
+    assert coarse["city"] == "Bengaluru" and coarse["approximate"] is True and coarse["label"] == "Bengaluru, Karnataka, India"

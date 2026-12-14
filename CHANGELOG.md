@@ -2,6 +2,19 @@
 
 All notable changes in the local workspace are recorded below.
 
+## [Global High-Accuracy Location & Explicit Consent Correction] — 2026-12-14 (`main`)
+
+### Fixed & Improved
+- **Session-Scoped Bengaluru Default & Explicit Use-My-Location Flow ([`store.js`](app/static/js/core/store.js), [`shell.js`](app/static/js/core/shell.js), [`geolocate.js`](app/static/js/core/geolocate.js), [`base.html`](app/templates/base.html)):**
+  - New browser sessions immediately open to **Bengaluru, Karnataka, India** (`DEFAULT_LOCATION`) and load Bengaluru weather without auto-triggering `navigator.geolocation`, permission popups, modals, or search suggestions; selected/detected locations persist across pages within the session via `sessionStorage` and do not restore old `localStorage` or prior-session GPS coordinates.
+  - Explicit `#locate-btn` clicks request fresh high-accuracy coordinates (`enableHighAccuracy: true`, `maximumAge: 0`), respect already-denied permission states without re-prompting, emit a single status/error toast, and no longer auto-focus `#global-search` on failure/denial.
+- **Worldwide Locality Precision & Dynamic Suburb/Village Hierarchy ([`geocoding_service.py`](app/services/geocoding_service.py), [`location.py`](app/routers/location.py), [`map.js`](app/static/js/pages/map.js), [`overview.js`](app/static/js/pages/overview.js), [`intelligence.js`](app/static/js/pages/intelligence.js)):**
+  - Separated locality-resolution precision (`round(..., 3)`, ~110 m, Nominatim `zoom=15` — falling back to `zoom=10` when device accuracy `> 10 km`) from weather cache precision (`round(..., 2)`, ~1.1 km) while excluding street/house addresses and filtering municipal ward/corporation noise.
+  - Kept detected weather locality distinct from matched trained ML city in Overview and Adaptive AI cards when within 25 km, and preserved genuine local weather worldwide without ML coverage.
+- **Default Animation Intensity (`High`) ([`store.js`](app/static/js/core/store.js), [`background.js`](app/static/js/core/background.js)):**
+  - Set `DEFAULT_WEATHER_FX.intensity` and fallback intensity to `"high"`.
+- **Tests:** Added Nominatim zoom/precision, worldwide hierarchy, and default-intensity `"high"` checks (`tests/test_api_weather.py`, `tests/test_frontend_static.py`).
+
 ## [Production Open-Meteo 429 Cooldown & MET Norway Fallback Fix] — 2026-12-13 (`feat/intelligence-hub`)
 
 ### Fixed & Improved

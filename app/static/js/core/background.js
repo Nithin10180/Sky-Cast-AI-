@@ -82,7 +82,7 @@ const rand = (min, max) => min + Math.random() * (max - min);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function intensityScale() {
-  const lvl = state.weatherFx?.intensity || "medium";
+  const lvl = state.weatherFx?.intensity || "high";
   if (lvl === "low") return 0.58;
   if (lvl === "high") return 1.38;
   return 1.0;

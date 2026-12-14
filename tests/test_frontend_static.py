@@ -135,3 +135,14 @@ def test_intelligence_hub_and_pwa_assets_are_wired():
     for icon in manifest["icons"]:
         assert (APP / icon["src"].lstrip("/")).exists()
     assert (STATIC / "sw.js").exists()
+
+
+def test_location_behaviour_is_explicit_high_accuracy_and_session_scoped():
+    geo = (STATIC / "js" / "core" / "geolocate.js").read_text(encoding="utf-8")
+    shell = (STATIC / "js" / "core" / "shell.js").read_text(encoding="utf-8")
+    store = (STATIC / "js" / "core" / "store.js").read_text(encoding="utf-8")
+    assert "enableHighAccuracy: true" in geo and "maximumAge: 0" in geo and "1000" in geo and "approx:" in geo
+    assert "firstVisitLocation" not in shell and "#global-search" not in shell.split("export function reportGeoError")[1].split("}")[0]
+    assert 'ls.get("skycast.location"' not in store and "skycast.session_loc" in store
+    assert 'name: "Bengaluru"' in store and "DEFAULT_LOCATION" in shell
+    assert 'intensity: "high"' in store and '|| "high"' in (STATIC / "js" / "core" / "background.js").read_text(encoding="utf-8")

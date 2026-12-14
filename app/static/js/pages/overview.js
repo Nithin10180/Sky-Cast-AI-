@@ -120,8 +120,12 @@ async function loadML(loc, ctx, curPromise = null) {
 }
 function renderML(res) {
   const el = $("#ml-card");
+  const curName = (state.location?.name || "").trim();
+  const separateNote = curName && curName.toLowerCase() !== res.city.name.toLowerCase()
+    ? `Weather location: <b>${esc(curName)}</b> · Matched ML city: <b>${esc(res.city.name)}</b> (within 25 km coverage). `
+    : "";
   setHtml(el, `<div class="ml-grid">${res.predictions.map((p) => predCard(p, { compact: true })).join("")}</div>
-    <p class="small muted" style="margin-top:14px">Random Forest trained offline on ERA5 reanalysis for ${esc(res.city.name)} (${esc(res.predictions[0].model_version)}). Issued from the ${esc(fmtClock(res.issued_from.input_time_local))} local reading of ${fmtTempUnit(res.issued_from.temperature_c, 1)}.
+    <p class="small muted" style="margin-top:14px">${separateNote}Random Forest trained offline on ERA5 reanalysis for ${esc(res.city.name)} (${esc(res.predictions[0].model_version)}). Issued from the ${esc(fmtClock(res.issued_from.input_time_local))} local reading of ${fmtTempUnit(res.issued_from.temperature_c, 1)}.
     Typical error is the measured MAE on held-out test data, not a guarantee. <a href="/lab">Open the ML Prediction Lab</a>.</p>`);
 }
 

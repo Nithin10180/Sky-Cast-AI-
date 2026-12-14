@@ -19,11 +19,11 @@ const ss = {
 };
 export const storage = { ls, ss };
 
-export const DEFAULT_LOCATION = { name: "Bengaluru", admin1: "Karnataka", country: "India", lat: 12.97, lon: 77.59, source: "default" };
+export const DEFAULT_LOCATION = { name: "Bengaluru", admin1: "Karnataka", country: "India", lat: 12.972, lon: 77.595, timezone: "Asia/Kolkata", source: "default" };
 export const DEFAULT_UNITS = { temp: "c", wind: "kmh", pressure: "hpa", precip: "mm" };
 export const DEFAULT_WEATHER_FX = {
   enabled: true,
-  intensity: "medium",
+  intensity: "high",
   sunRays: true,
   lensFlare: true,
   rainGlass: true,
@@ -40,7 +40,7 @@ function loadWeatherFx() {
   if (!saved && ls.get("skycast.motion", "system") === "off") base.enabled = false;
   const vol = Number(base.soundVolume);
   base.soundVolume = Number.isFinite(vol) ? Math.max(0, Math.min(100, Math.round(vol))) : DEFAULT_WEATHER_FX.soundVolume;
-  if (!["low", "medium", "high"].includes(base.intensity)) base.intensity = "medium";
+  if (!["low", "medium", "high"].includes(base.intensity)) base.intensity = "high";
   return base;
 }
 
@@ -57,28 +57,31 @@ export const state = {
 };
 
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
+const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 export const locKey = (l) => `${round2(l.lat).toFixed(2)},${round2(l.lon).toFixed(2)}`;
 export const placeLabel = (l) => [l.name, l.admin1 && l.admin1 !== l.name ? l.admin1 : null, l.country].filter(Boolean).join(", ");
 
 export function normaliseLocation(l) {
   return { name: String(l.name || "Selected location").slice(0, 80), admin1: l.admin1 || "", country: l.country || "",
-    lat: round2(l.lat), lon: round2(l.lon), timezone: l.timezone || null, source: l.source || "search",
-    approximate: !!l.approximate };
+    lat: round3(l.lat), lon: round3(l.lon), timezone: l.timezone || null, source: l.source || "search",
+    approximate: !!l.approximate, accuracyKm: typeof l.accuracyKm === "number" ? l.accuracyKm : null };
 }
 
 export function loadStoredLocation() {
+  const cur = ss.get("skycast.session_loc", null);
+  if (cur && Number.isFinite(cur.lat) && Number.isFinite(cur.lon)) return cur;
   const geo = ss.get("skycast.geo", null);
   if (geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lon)) return geo;
-  const saved = ls.get("skycast.location", null);
-  if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lon)) return saved;
-  return null;
+  return null;  // new browser session always starts fresh on DEFAULT_LOCATION (Bengaluru)
 }
 
 export function setLocation(l, { silent = false } = {}) {
   const loc = normaliseLocation(l);
   state.location = loc;
+  ss.set("skycast.session_loc", loc);
   if (loc.source === "geo") { ss.set("skycast.geo", loc); }
-  else { ss.del("skycast.geo"); ls.set("skycast.location", loc); }
+  else { ss.del("skycast.geo"); }
+  ls.del("skycast.location");
   if (loc.source === "search") {
     state.history = [loc, ...state.history.filter((h) => locKey(h) !== locKey(loc))].slice(0, 8);
     ls.set("skycast.history", state.history);
@@ -121,7 +124,7 @@ export function setWeatherFx(patch) {
     next.soundVolume = Number.isFinite(vol) ? Math.max(0, Math.min(100, Math.round(vol))) : state.weatherFx.soundVolume;
   }
   if ("intensity" in patch && !["low", "medium", "high"].includes(next.intensity)) {
-    next.intensity = "medium";
+    next.intensity = "high";
   }
   state.weatherFx = next;
   ls.set("skycast.weatherfx", next);
@@ -153,7 +156,7 @@ export function applyMotion() { if (state.motion === "off") document.documentEle
 
 export function clearAllData() {
   for (const k of ["units", "theme", "motion", "autorefresh", "favourites", "history", "location", "sidebar", "asked", "weatherfx", "comfort", "intel_nav"]) ls.del("skycast." + k);
-  ss.del("skycast.geo"); ss.del("skycast.scene"); ss.del("skycast.preview");
+  ss.del("skycast.session_loc"); ss.del("skycast.geo"); ss.del("skycast.scene"); ss.del("skycast.preview");
   Object.assign(state, { units: { ...DEFAULT_UNITS }, theme: "dark", motion: "system", autoRefresh: true, favourites: [], history: [], location: null, weatherFx: { ...DEFAULT_WEATHER_FX }, previewScene: null });
   applyTheme(); applyMotion();
   emit("weatherfx", state.weatherFx);
