@@ -2,7 +2,23 @@
 
 All notable changes in the local workspace are recorded below.
 
-## [Global High-Accuracy Location & Explicit Consent Correction] — 2026-12-14 (`main`)
+## [1.0.0] — 2026-12-14 (`main`)
+
+### Released & Hardened (`v1.0.0`)
+- **MET Norway Fallback Astronomical Sunrise, Sunset & Daylight ([`metno_service.py`](app/services/metno_service.py)):**
+  - Added deterministic stdlib NOAA solar equations (`_solar_times()`) so live overview and 7-day forecast views display accurate local sunrise, sunset, daylight duration, and twilight scene transitions even when Open-Meteo quota triggers MET Norway fallback (leaving unprovided weather fields honestly `None`).
+- **Provider Attribution & Toast Deduplication ([`prediction.py`](app/routers/prediction.py), [`compare.js`](app/static/js/pages/compare.js), [`hourly.js`](app/static/js/pages/hourly.js), [`daily.js`](app/static/js/pages/daily.js), [`ui.js`](app/static/js/core/ui.js)):**
+  - Added `meta` fallback/attribution propagation on `POST /api/compare` and dynamic provider headers on `/hourly`, `/daily`, and `/compare` during MET Norway fallback.
+  - Added active toast key deduplication in `toast()` so duplicate warning notifications do not stack.
+- **SkyCast Trust & Weather Assistant Honest Fallback ([`intelligence.js`](app/static/js/pages/intelligence.js), [`intelligence_rules.js`](app/static/js/core/intelligence_rules.js)):**
+  - Removed hardcoded `25°C` / current-temp fallback substitution in `renderTrust()` when live ML outputs are rate-limited or outside 25 km, displaying calibrated validation-residual offset spans and `"—"` Predicted Point instead; added fallback provider labeling in Adaptive AI, Weather Assistant, and CSV exports.
+- **Worldwide Hybrid Geocoding, Map & Permission Upgrade ([`geocoding_service.py`](app/services/geocoding_service.py), [`location.py`](app/routers/location.py), [`config.py`](app/config.py), [`search.js`](app/static/js/core/search.js), [`map.html`](app/templates/map.html), [`map.js`](app/static/js/pages/map.js), [`shell.js`](app/static/js/core/shell.js), [`base.html`](app/templates/base.html)):**
+  - Integrated configurable Komoot **Photon (OSM)** + **Open-Meteo Geocoding** hybrid worldwide autocomplete behind one unified `search.js` / `/api/location/search` path supporting suburbs, villages, mandals/taluks, railway/metro stations, airports, junctions, parks, and landmarks globally with gentle active-location proximity bias, commercial noise filtering (`shop`/`office`/eatery removal), spatial deduplication (`dedupeParts`), typo recovery, local-script handling, and category pills without touching Nominatim for autocomplete.
+  - Added platform-specific `#geo-help-modal` dialog when browser location is denied/blocked (Retry Location / Continue without location; zero search auto-focus), upgraded `/map` with integrated `#map-search`, `#map-recenter`, rainfall, today's forecast summary, and interactive selected-point Leaflet popups, expanded `metno_service.resolve_timezone()` for global fractional/DST/IDL offsets, isolated `ml_cache` (`max_entries=12`), and removed `?? 0` / `?? 20/25` missing-data fabrications in `intelligence_rules.js`.
+- **Portfolio Release Docs & Screenshots ([`README.md`](README.md), [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md), `docs/screenshots/`, [`TEST_REPORT.md`](TEST_REPORT.md), [`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md), [`RESUME_AND_INTERVIEW.md`](docs/RESUME_AND_INTERVIEW.md)):**
+  - Added verified real screenshots (`overview-sunny.png`, `ml-predictions-insights.png`, `intelligence-assistant.png`), finalized v1.0.0 portfolio README with architecture diagram, dataset/feature engineering, real metrics, Render live status, and cleanup audit.
+
+## [Global High-Accuracy Location & Explicit Consent Correction] — 2026-12-14 (`main`, `a26911d`)
 
 ### Fixed & Improved
 - **Session-Scoped Bengaluru Default & Explicit Use-My-Location Flow ([`store.js`](app/static/js/core/store.js), [`shell.js`](app/static/js/core/shell.js), [`geolocate.js`](app/static/js/core/geolocate.js), [`base.html`](app/templates/base.html)):**

@@ -1,33 +1,93 @@
-# SkyCast AI - Intelligent Live Weather Forecasting & Analytics Platform
+# SkyCast AI (`v1.0.0`) — Intelligent Live Weather Forecasting & Analytics Platform
 
-Live weather for any place on Earth, plus **offline-trained machine-learning temperature forecasts** (1, 3, 6, 12 and
-24 hours ahead) for five Indian cities, historical analytics, air quality, a model-evaluation dashboard and on-demand
-verification of its own past predictions. Built to run on **free tiers only (₹0)**: FastAPI + vanilla JS, no paid API,
-no API keys, no LLM calls (insights are rule-based).
+**Live Website:** [https://sky-cast-ai.onrender.com/](https://sky-cast-ai.onrender.com/) · **Repository:** [Nithin10180/Sky-Cast-AI-](https://github.com/Nithin10180/Sky-Cast-AI-)
 
-- ML cities: **Bengaluru, Hyderabad, Mumbai, Kurnool, Vijayawada**. Chennai, New Delhi, Kolkata, Pune and Ahmedabad are configured but not ML-enabled. Every other place gets live weather and the provider forecast only, and the app says so.
-- Amber in the UI = **SkyCast ML**; blue = **external provider (Open-Meteo)**. They are never mixed.
-- Historical data is **ERA5 reanalysis, not station observations.**
+SkyCast AI is a zero-cost (`₹0`), full-stack weather forecasting and machine-learning portfolio platform combining global live weather access, leakage-safe offline-trained temperature models (**1, 3, 6, 12, and 24 hours ahead** for five Indian cities), historical ERA5 atmospheric analytics, CAMS air quality, automated prediction verification, Web Audio & Canvas 2D sky atmospheres, and the **SkyCast Intelligence Hub** (`/intelligence` + 12 dedicated sub-views).
 
-## Status: what is verified and what is not
+- **Trained ML cities:** **Bengaluru, Hyderabad, Mumbai, Kurnool, and Vijayawada** (matched within `ML_MATCH_RADIUS_KM=25`). Chennai, New Delhi, Kolkata, Pune, and Ahmedabad are configured for live weather/map/compare without ML extrapolation; every other coordinate worldwide receives live weather and external provider forecasts honestly labelled without ML guessing.
+- **Visual separation:** Amber badges/series denote independent **SkyCast ML** forecasts; blue denotes external **weather-provider forecasts** (Open-Meteo or MET Norway fallback). They are never mixed.
+- **Honest baselines & reference data:** Historical weather analytics and model evaluation use **Open-Meteo ERA5 reanalysis**, clearly labelled as model-reconstructed reanalysis rather than weather-station observations.
 
-| Area | Status |
-|---|---|
-| **GitHub repository** | Both `main` (verified baseline `60e5315`, 216 files) and `feat/intelligence-hub` (complete Intelligence Hub release, 222 files) pushed cleanly to [Nithin10180/Sky-Cast-AI-](https://github.com/Nithin10180/Sky-Cast-AI-) with `.env` excluded |
-| Backend (19 API routes), 13 top-level pages + 12 dedicated Intelligence views (`/intelligence/*`), error handling, caching, rate limiting, tracking, PWA | Implemented and verified in automated tests and live browser runs (all 25 page routes, desktop `1440x900` + mobile `390x844` / `360x800`) |
-| Offline training pipeline, artifact integrity, live inference | Trained and verified on **real 2-year ERA5 data** (`2024-12-07` to `2026-12-06` UTC, 17,520 rows/city) for all 5 ML cities (100 estimators across 20 `.joblib` files + 10 JSON metadata/samples + manifest = **14.29 MiB / 14,985,413 bytes** across 32 files in `artifacts/`, all SHA-256 verified) |
-| **ML results on real data** | Generated in [docs/RESULTS.md](docs/RESULTS.md) and 31 charts in `docs/figures/` from the real saved artifacts |
-| Live calls to the real Open-Meteo APIs | Verified (`SKYCAST_LIVE=1 python -m pytest -m live` **3/3 PASS** in `22.88s`, plus live 20-prediction Bengaluru inference) |
-| Local browser verification (Chromium) | Pre-deploy audit across all 13 top-level pages + `/intelligence` + all 12 dedicated `/intelligence/*` views, 3 expandable sidebar groups, Back/Forward navigation, Export menus, audio enable/continuation/mute persistence (`/hourly` → `/map` → `/daily`), Sunny/Thunderstorm scene preview toggle & restore, and `390x844` / `360x800` responsive layouts passed with `0` console errors and `0` HTTP `>=400` responses |
-| Dockerfile, `render.yaml`, real Render / Supabase / Vercel deployments, live PostgreSQL | Audited (`test_build_static.py` + bundle measurements: `4.94 MB` static `dist/` vs `~363.1 MB` monolithic Python serverless estimate), **not runtime-deployed** (Docker Desktop engine not running locally; live Render/Supabase/Vercel deploy awaits authorization). Steps in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
-| Static Vercel bundle | Built cleanly via `scripts/build_static.py` (87 files, **4.94 MB**, 25 rendered HTML pages, verified in `test_build_static.py`); not deployed to live Vercel |
-| XGBoost (optional) | Not exercised (`ENABLE_XGBOOST=false` by default) |
+---
 
-## Real-data model results (summary)
+## Project Screenshots
 
-Full per-city tables, walk-forward CV, and figures live in [docs/RESULTS.md](docs/RESULTS.md). Metrics are scored once on the chronological test split (`2026-08-20` to `2026-12-06`, 24 h embargo) on absolute temperature (°C) against ERA5 reanalysis:
+| Live Weather Dashboard (Clear Sky Atmosphere) | Independent SkyCast ML & Weather Insights | SkyCast Intelligence Hub & Weather Assistant |
+|---|---|---|
+| ![SkyCast AI Live Overview](docs/screenshots/overview-sunny.png) | ![SkyCast ML Predictions & Insights](docs/screenshots/ml-predictions-insights.png) | ![SkyCast Weather Assistant & Intelligence Nav](docs/screenshots/intelligence-assistant.png) |
 
-| City | 1 h best MAE (vs persistence) | 6 h best MAE (vs persistence) | 12 h best MAE (vs persistence) | 24 h best MAE (vs persistence) |
+---
+
+## Key Features
+
+- **Default Startup & Explicit Worldwide Geolocation:** Opens immediately to **Bengaluru, Karnataka, India** without forcing permission popups or auto-focusing search. Clicking **Use my location** (`#locate-btn`) requests fresh high-accuracy coordinates (`enableHighAccuracy: true`, `maximumAge: 0`); if blocked/denied, a platform-specific permission help dialog (`#geo-help-modal`) offers **Retry Location** and **Continue without location**. Coordinates resolve worldwide suburbs/villages/towns via cached Nominatim `zoom=15` (`zoom=10` coarse fallback when device accuracy `> 10 km`) in `sessionStorage` only and separate detected weather locality from matched ML city coverage.
+- **Worldwide Hybrid Autocomplete & Interactive Map (`/map`):** Combines **Komoot Photon (OpenStreetMap)** and **Open-Meteo Geocoding** cleanly behind `/api/location/search` (shared across the top bar, Weather Map `#map-search`, City Comparison, and Packing Assistant) to find administrative subdivisions (countries, states, districts, mandals, taluks), cities, suburbs, villages, transit/metro stations, airports, junctions, parks, and landmarks globally with gentle active-location proximity bias, noise filtering, spelling recovery, and local-script support — without using Nominatim for autocomplete. Clicking any point on the interactive Leaflet map (even unindexed rural or ocean coordinates) opens a live weather popup and right-hand summary panel with temperature, humidity, wind, rainfall, and forecast summary.
+- **Global Weather & Insights (13 Top-Level Pages):** Overview (`/`), Hourly Forecast (`/hourly`), Seven-Day Forecast (`/daily`), Interactive Leaflet Map (`/map`), Air Quality (`/air-quality`), City Comparison (`/compare`), ML Prediction Lab (`/lab`), Model Performance (`/performance`), Prediction Accuracy Log (`/accuracy`), Historical ERA5 Analytics (`/analytics`), About (`/about`), Settings (`/settings`), and SkyCast Intelligence (`/intelligence`).
+- **SkyCast Intelligence Hub (`/intelligence` & 12 Dedicated Routes):**
+  - **Predict & Understand:** **Adaptive AI** (`/intelligence/adaptive-ai`, auto-selects lowest validation-MAE model per city/horizon), **SkyCast Trust** (`/intelligence/trust`, calibrated 80% empirical prediction intervals & non-fabricated residual offsets when offline/outside coverage), **Explainable AI** (`/intelligence/explainable-ai`, Chart.js global feature importances vs issue context), and **Forecast Scoreboard** (`/intelligence/scoreboard`).
+  - **Plan Your Day:** **Activity Planner** (`/intelligence/planner`, 9 activities), **Weather Assistant** (`/intelligence/assistant`, deterministic zero-LLM Q&A over active provider & ML metadata), **Personal Comfort Score** (`/intelligence/comfort`, local preferences), and **Smart Packing Assistant** (`/intelligence/packing`).
+  - **Explore & Export:** **Future Weather Replay** (`/intelligence/future-replay`, 168 h browser-side sky playback), **Weather Time Machine** (`/intelligence/time-machine`, ERA5 UTC archive replay), **Weather Anomaly Detection** (`/intelligence/anomalies`, monthly ERA5 z-scores), **Immersive Weather Mode** (`/intelligence/immersive` + topbar toggle), CSV/Print exports, and PWA support (`/static/manifest.webmanifest` + `/sw.js`).
+- **Canvas 2D Atmosphere & Web Audio Ambience:** Procedural sunlight beams, lens flares, cirrus/storm clouds, 3-depth rain with wet-glass beads, branching lightning, snow, fog, twilight transitions (default intensity **High**, tunable in `/settings`), paired with locally bundled open-licensed ambient audio (**OFF by default** at 25% volume, cross-page resume).
+
+---
+
+## Technology Stack
+
+- **Backend:** Python `3.12+` (verified on `3.12.10`), FastAPI (`0.166.0`), Starlette (`1.10.0`), Uvicorn (`0.56.0`), Pydantic (`2.14.4`), HTTPX (`0.29.0`), SQLAlchemy (`2.1.10`), `tzdata`, Jinja2 (`3.1.6`).
+- **ML & Offline Analysis:** scikit-learn (`1.9.1`), pandas (`3.1.2`), NumPy (`2.5.5`), SciPy (`1.18.1`), joblib (`1.6.0`); plus `requirements-ml.txt` offline tools Matplotlib (`3.11.2`), Seaborn (`0.13.2`), PyArrow (`26.0.1`).
+- **Frontend:** Semantic HTML5, CSS3, Vanilla ES Modules (zero CDN, zero React/Next), vendored Chart.js (`4.6.3`), Leaflet (`1.9.4`), Lucide (`1.89.0`), self-hosted Fraunces & Instrument Sans fonts.
+- **Database:** Local SQLite by default (`data/skycast.db`); optional free Supabase PostgreSQL via `DATABASE_URL` (`psycopg2-binary`).
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (Vanilla JS ES Modules + Chart.js + Leaflet + PWA SW)"]
+    UI["13 Top-Level + 12 Intelligence Views"] -->|fetch /api/*| API
+    GEO["Explicit Geolocation (sessionStorage only)"] --> UI
+  end
+  subgraph Server["FastAPI Backend (Single Uvicorn Worker, --no-access-log)"]
+    API["Thin Routers (19 API routes)"] --> SVC["Services: Weather, AQ, Insights, Analytics, Prediction"]
+    SVC --> CACHE["TTL + LRU Cache + Single-Flight + Host 429 Cooldown"]
+    SVC --> REG["SHA-256 Verified Model Registry (LRU = 2 bundles)"]
+    SVC --> DB["SQLite / Optional Supabase PostgreSQL"]
+  end
+  CACHE --> OM["Open-Meteo: Forecast, ERA5 Archive, Geocoding, Air Quality"]
+  CACHE --> PH["Komoot Photon (OSM Global Locality, Station & Landmark Search)"]
+  CACHE --> METNO["MET Norway Locationforecast 2.0 (CC BY 4.0 Fallback + Global TZ + NOAA Solar)"]
+  SVC --> NOM["Nominatim Reverse Geocoding (zoom=15/10, <= 1 req/s, 7d cache)"]
+  UI --> OSM["OpenStreetMap Tiles"]
+  subgraph Offline["Offline Training Pipeline (Local Workstation)"]
+    DL["download_data.py"] --> TR["train_models.py"] --> ART["artifacts/* + manifest.json"]
+  end
+  DL --> OM
+  ART -. committed SHA-256 artifacts .-> REG
+```
+
+---
+
+## Dataset, Preprocessing & Feature Engineering
+
+- **Dataset:** Two years of real **Open-Meteo ERA5 hourly UTC reanalysis** (`2024-12-07` to `2026-12-06` UTC) for five Indian cities: **17,520 hourly rows per city** (**87,600 training rows total**; `0` duplicate timestamps, `0` gaps, `0.0` missing fraction, `0` out-of-range anomalies).
+- **Preprocessing (`app/ml/preprocessing.py`):** Regular UTC `:00` grid index enforcement (`timezone=GMT`), duplicate/gap accounting saved in metadata, physical range checks, and strict split size validation. Live ML inference requests the identical `:00` UTC grid (`get_ml_history`) to eliminate half-hour offset bugs (`IST = UTC+05:30`).
+- **37 Strictly Causal Features (`app/ml/feature_engineering.py`):** Built strictly from observations available at or before issuance time `t` (verified by a future-perturbation leakage test):
+  - Current meteorology: temperature, relative humidity, dew point, pressure MSL, wind speed/direction (`sin`/`cos`), cloud cover, precipitation, shortwave radiation.
+  - Temporal & lag signals: temperature lags (`1, 3, 6, 12, 24, 48, 168 h`), temperature differences (`1, 3, 6, 24 h`), rolling temperature mean (`3, 6, 24 h`) and std (`6, 24 h`), humidity rolling means, pressure changes (`3, 6, 24 h`), precipitation sums (`6, 24 h`), and cyclical hour-of-day / month embeddings (`sin`/`cos`).
+- **Leakage-Safe Splits & Intervals (`app/ml/`):** 70% Train / 15% Validation / 15% Held-Out Test chronological split with a **24 h purge + embargo**, walk-forward cross-validation (`TimeSeriesSplit`), direct per-horizon delta prediction `T(t+h) − T(t)`, and **80% empirical prediction intervals** taken from validation-residual 10th/90th quantiles and re-measured on untouched test data.
+
+---
+
+## ML Algorithms & Real Evaluation Metrics
+
+Four scikit-learn regressors trained across 5 cities × 5 horizons (**100 `.joblib` estimators** + persistence & diurnal baselines verified by SHA-256 in `artifacts/manifest.json`): **Linear Regression**, **Decision Tree**, **Random Forest** (capped at 40 trees, depth `<= 12`, min leaf `>= 30` to respect 512 MB hosting), and **Gradient Boosting**. (`ENABLE_XGBOOST=false` optional extra, unexercised by default.)
+
+Full per-city tables, residual plots, and feature-importance figures live in [docs/RESULTS.md](docs/RESULTS.md) and [`docs/figures/`](docs/figures/city_comparison_mae.png) (chronological test split `2026-08-20` to `2026-12-06` vs ERA5 reanalysis):
+
+![Chronological Test MAE Comparison Across ML Cities](docs/figures/city_comparison_mae.png)
+
+| City | 1 h Best MAE (vs Persistence) | 6 h Best MAE (vs Persistence) | 12 h Best MAE (vs Persistence) | 24 h Best MAE (vs Persistence) |
 |---|---|---|---|---|
 | **Bengaluru** | RF `0.339 °C` (`0.777`, +56.4%) | RF `0.768 °C` (`3.796`, +79.8%) | LR `0.887 °C` (`5.251`, +83.1%) | LR/GB `0.885 °C` (`0.928`, +4.6%) |
 | **Hyderabad** | RF `0.290 °C` (`0.679`, +57.3%) | RF `0.781 °C` (`3.353`, +76.7%) | LR `0.832 °C` (`4.594`, +81.9%) | RF `0.808 °C` (`0.850`, +5.0%) |
@@ -35,178 +95,101 @@ Full per-city tables, walk-forward CV, and figures live in [docs/RESULTS.md](doc
 | **Kurnool** | RF `0.352 °C` (`0.762`, +53.9%) | RF `0.951 °C` (`3.708`, +74.3%) | LR `0.998 °C` (`5.065`, +80.3%) | GB `0.965 °C` (`0.995`, +3.1%) |
 | **Vijayawada** | RF `0.351 °C` (`0.682`, +48.6%) | RF `0.814 °C` (`3.087`, +73.6%) | RF `0.962 °C` (`4.188`, +77.0%) | LR `0.971 °C` (`1.050`, +7.5%) |
 
-## Test results (verified on Windows Python 3.12.10)
+---
 
-| Check | Result |
-|---|---|
-| `python -m pytest -ra` (offline fake upstream, `requirements-dev.txt` + `requirements-ml.txt`) | **240 passed, 3 skipped, 0 failed** (`3` skips = opt-in `SKYCAST_LIVE=1` live-API tests; includes `429` cooldown, MET Norway fallback, and high-accuracy locality tests) |
-| `$env:SKYCAST_LIVE="1"; python -m pytest -m live -ra` | **3 passed, 237 deselected, 0 failed** in `18.76s` against real Open-Meteo APIs (plus live MET Norway fallback `10/10` city verification) |
-| `python scripts/live_smoke_test.py` | **6/6 PASS** (`health`, `search`, `current`, `forecast`, `air quality`, `map markers`, prior baseline pass) |
-| `python -m pip check` · `compileall` · `node --check` · `artifacts/manifest.json` SHA-256 check | All passed (`0` broken dependencies, `0` JS errors, **100/100** estimators & 10 metadata JSONs SHA-256 verified) |
-| Pre-deploy browser QA across all 13 pages + `/intelligence` + 12 `/intelligence/*` (`http://localhost:8000`) | `0` console errors, `0` HTTP `>=400` responses, desktop `1440x900` + mobile `390x844` / `360x800` verified, resting RSS `56.0–62.1 MB` / active post-ML RSS `179.1 MB` (prior concurrent peak `238.7 MB`) |
-| **Not run** | Docker container build/run (Docker Desktop engine not running), remote Render/Supabase/Vercel live deploy, XGBoost |
+## API Integration (19 API routes) & Weather-Provider Fallback
 
+All endpoints are self-documented via OpenAPI (`/docs`) and return uniform JSON error envelopes `{"error": {"code", "message", "details"}}`:
 
-## Architecture
-
-```mermaid
-flowchart LR
-  subgraph Browser["Browser (vanilla JS, Chart.js, Leaflet, PWA SW)"]
-    UI[13 pages] -->|fetch /api/*| API
-    GEO[Geolocation - kept in sessionStorage only] --> UI
-  end
-  subgraph Server["FastAPI - single Uvicorn worker"]
-    API[Routers] --> SVC[Services: weather, air quality, insights, analytics, prediction]
-    SVC --> CACHE[(TTL + LRU cache, single-flight, stale-on-error)]
-    SVC --> REG[Model registry: SHA-256 check, LRU of 2 bundles]
-    SVC --> DB[(SQLite or Supabase Postgres: prediction tracking)]
-  end
-  CACHE --> OM[Open-Meteo: forecast, archive ERA5, geocoding, air quality]
-  SVC --> NOM[Nominatim reverse geocoding, cached, 1 req/s]
-  UI --> OSM[OSM tiles]
-  subgraph Offline["Your computer - never on the host"]
-    DL[download_data.py] --> TR[train_models.py] --> ART[(artifacts/ + manifest.json)]
-  end
-  DL --> OM
-  ART -. committed to git .-> REG
-```
-
-## Quick start (Windows PowerShell; needs Python 3.12 or newer)
-
-```powershell
-py -3.13 -m venv .venv
-.\.venv\Scripts\Activate.ps1          # if blocked: Set-ExecutionPolicy -Scope Process Bypass
-pip install -r requirements-dev.txt
-Copy-Item .env.example .env           # then set NOMINATIM_CONTACT=you@example.com to enable place names
-uvicorn app.main:app --reload         # http://localhost:8000   (API docs: /docs)
-```
-Live weather, charts, map, analytics, air quality and compare work immediately. The ML pages show "ML model not trained" until you train.
-
-## Get real data and train (offline, your computer)
-
-```powershell
-pip install -r requirements-ml.txt                              # adds matplotlib, seaborn, pyarrow
-python scripts/download_data.py --cities all-ml --years 2       # ERA5 hourly, ~10 API calls, saved in data/raw
-python scripts/train_models.py  --cities all-ml                 # Linear, Tree, Forest, Gradient Boosting + baselines
-python scripts/evaluate_models.py                               # docs/figures/*.png and docs/RESULTS.md (real numbers only)
-```
-Useful options: `--cities bengaluru --fast` (quick smoke run), `--models linear_regression random_forest`,
-`--horizons 1 6 24`, `--years 5` (more data, stronger study), `--n-jobs 2`.
-Then `git add artifacts` and deploy. On the 2-core sandbox, synthetic data of the same size trained one city
-(4 algorithms x 5 horizons, walk-forward CV) in about 3.5 minutes; your real time depends on your machine and network.
-
-## Tests
-
-```powershell
-python -m pytest                                   # no internet needed; upstream is a local fake server
-$env:SKYCAST_LIVE="1"; python -m pytest -m live    # optional: 3 checks against the real Open-Meteo API
-```
-The suite covers: unit conversions and WMO codes; leakage (perturbing future data must not move any feature); target
-alignment; purged chronological splits; metric values; interval coverage; artifact hashing, tamper refusal and "not
-trained" behaviour; stale/incomplete inputs; the UTC-grid regression; cache TTL, stale-on-error and single-flight; rate
-limiting; every API route (shapes, bad input, upstream outage, quota, stale data); prediction tracking, duplicate
-protection and reconciliation against the reference data; compare; CSP/headers and no-inline-script on every page;
-frontend asset integrity, licences and attribution; no hard-coded secrets; the Vercel bundle; deployment files.
-**ML tests train on synthetic data, so they prove the code paths, not forecast skill.**
-
-## Measured memory (Render free tier allows 512 MB)
-
-Measured locally on Windows (Python 3.12.10, one Uvicorn worker, `--no-access-log`, `MODEL_CACHE_SIZE=2`) with the **real trained models** (5 cities × 4 algorithms × 5 horizons, 14.3 MB on disk) against the **real Open-Meteo APIs** (`WorkingSetSize` via `/api/ready` → `memory_rss_mb`):
-
-| After | Windows local (real models + real Open-Meteo) | Linux sandbox baseline (synthetic models) |
-|---|---:|---:|
-| Start-up, idle | **200.5 MB** | 200 MB |
-| Live weather, forecast, air quality, insights for 5 cities | **228.5 MB** | 233 MB |
-| ML predictions for all 5 cities × 4 algorithms × 5 horizons | **222.1 MB** | 234 MB |
-| 365-day analytics (JSON + CSV) and 4-city comparison | **231.7 MB** | 237 MB |
-| 24 concurrent mixed requests (final `/api/ready`) | **238.7 MB** | 245 MB |
-
-Both measurements stay well below the 400 MB target and Render's 512 MB limit, though Render's Linux container figure may differ. **Read `memory_rss_mb` from `/api/ready` on your deployed service and treat that as the real production number.**
-
-CPU matters more than RAM on Render's free plan (0.1 CPU). CPU time per request, measured the same way:
-current weather 1 ms (cached) / 4 ms (miss); ML prediction 23 ms; 366-day analytics 45 ms (miss) / 30 ms (hit); HTML page
-1 ms. Start-up needs about 1.4 CPU-seconds and the first prediction after a cold start 0.13. If a 0.1-CPU instance is
-fully throttled, wall time can be up to roughly ten times these figures (an *estimate*, not a measurement on Render).
-
-## Deploy
-
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): **Render Free** web service (`render.yaml`, recommended single-service Docker host with `512 MB RAM` and persistent process caches), optional **Supabase Free** (`DATABASE_URL` PostgreSQL — required only if prediction tracking must survive Render restarts/Vercel ephemeral disks), and optional **Vercel Hobby** (`scripts/build_static.py` outputs **4.94 MB** / 87 files static CDN frontend; full Python serverless `app/` + `artifacts/` + `requirements.txt` measures **~363.11 MB** locally against Vercel's 500 MB Python uncompressed limit, faces read-only `/var/task` SQLite restrictions, and competes with Vercel Hobby's **4 Active CPU-hours/month** on cold starts). Costs and free limits per service: [COSTS.md](COSTS.md).
-
-## API (OpenAPI at `/docs`)
-
-| Method | Path | Purpose |
+| Method | Route | Purpose |
 |---|---|---|
-| GET | `/api/weather/current` · `/forecast` · `/map-markers` | Live conditions · provider forecast (not ML) · temperature for every configured city |
-| GET | `/api/weather/historical` | ERA5 analytics (JSON), optional 14-day hourly replay (`include_hourly=true`), or raw CSV (`format=csv`) |
-| GET | `/api/insights` | Rule-based, informational insights with the numbers they are based on |
-| GET | `/api/air-quality` | US AQI, pollutants, 24 h trend (CAMS model estimates) |
-| GET | `/api/location/search` · `/reverse` | City search (Open-Meteo) · cached reverse geocoding (Nominatim) |
-| GET | `/api/predict/support` · POST `/api/predict` | Is ML available here? · ML forecasts with 80 % interval and test-set context |
-| GET | `/api/predictions/history` · POST `/api/predictions/reconcile` | Stored forecasts and their verification · verify pending ones now |
-| GET | `/api/models` · `/api/models/metrics` · `/api/cities/supported` | Model explanations · measured metrics from training · ML coverage |
-| POST | `/api/compare` | Up to four cities side by side |
-| GET | `/api/health` · `/api/ready` · `/api/config` | Liveness · readiness and memory · client config |
+| GET | `/api/weather/current` · `/forecast` · `/map-markers` | Live conditions · provider forecast (`<= 168 h`, NOT ML) · configured-city snapshots |
+| GET | `/api/weather/historical` | ERA5 analytics JSON, 14-day hourly UTC replay (`include_hourly=true`), or CSV export |
+| GET | `/api/insights` · `/api/air-quality` | Deterministic weather insights · CAMS US AQI & pollutants |
+| GET | `/api/location/search` · `/reverse` | Hybrid global search (Photon OSM + Open-Meteo, optional bias) · cached reverse geocoding (Nominatim) |
+| GET / POST | `/api/predict/support` · `POST /api/predict` | Coverage check · live multi-horizon ML predictions + 80% intervals |
+| GET / POST | `/api/predictions/history` · `POST /api/predictions/reconcile` | Tracked predictions & ERA5 on-demand reconciliation |
+| GET / POST | `/api/models` · `/api/models/metrics` · `/api/cities/supported` · `POST /api/compare` | Model docs · measured metrics · ML coverage · multi-city comparison |
+| GET | `/api/health` · `/api/ready` · `/api/config` | Liveness · RSS memory & component readiness · public feature flags |
 
-Errors always look like `{"error": {"code", "message", "details"}}`.
+### Quota Resilience, Worldwide Timezones & Fallback Architecture
+- **Lightweight Split, ML Cache Isolation & Single-Flight Cache:** Dashboard bundles fetch `past_days=1` (`BUNDLE_PAST_DAYS=1`) with 10-minute TTL and single-flight request coalescing, keeping heavy `past_days=8` (`ML_PAST_DAYS=8`, `30 min` TTL) in a dedicated 12-slot `ml_cache` so global map/city traffic never evicts ML history.
+- **Host Cooldown + Keyless MET Norway Fallback:** When Open-Meteo returns `HTTP 429` on shared cloud egress IPs (verified live on Render), `app/http.py` triggers bounded per-provider cooldown (`<= 300 s`), serves valid stale cache copies when present, or switches seamlessly to **MET Norway Locationforecast 2.0** (`CC BY 4.0`, `30 min` cache, bounded concurrency, descriptive `User-Agent`) with deterministic worldwide timezone resolution (`_WORLD_TZ_BOXES` + longitudinal solar zones covering fractional/DST/IDL offsets) and NOAA sunrise/sunset/daylight geometry, while leaving unprovided meteorological fields (e.g. visibility, precipitation probability) honestly `None` without fabricating `0%` in Weather Assistant or Planners.
+- **Browser Offline Stale Fallback:** API client `sessionStorage` + `/sw.js` retain last-fetched weather marked `meta.stale=true` during temporary outages; live ML endpoints honestly return `503 upstream_quota_exceeded` if 168h hourly history is rate-limited.
 
-## How the ML is kept honest
+---
 
-Direct per-horizon models on the temperature *change*; features use only information available at issue time;
-chronological purged splits with a 24 h embargo; hyper-parameters picked on validation, test scored once; walk-forward
-CV; every result shown next to a persistence baseline and a skill score; 80 % intervals from validation residuals with
-coverage re-measured on test; model files loaded only after a SHA-256 check; no upload endpoint; no single "accuracy %".
-Details and caveats: [docs/ML_METHODOLOGY.md](docs/ML_METHODOLOGY.md).
+## Local Installation & Verification (Windows PowerShell)
 
-## SkyCast Intelligence Hub (`/intelligence`)
+Requires Python `3.12+` (verified on Python `3.12.10`):
 
-Unifies advanced ML interpretability, rule-based planning, and sky timeline playback inside one central route linked from the sidebar and Overview (`"Go beyond the forecast."`):
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt       # runtime + pytest
+Copy-Item .env.example .env             # optionally set NOMINATIM_CONTACT=you@example.com
+uvicorn app.main:app --reload           # http://localhost:8000 (API docs: /docs)
+```
 
-- **Predict & Understand:** **SkyCast Adaptive AI** (auto-picks lowest validation-MAE model per city/horizon with rationale), **SkyCast Trust** (empirical 80% validation-residual intervals & held-out coverage), **Explainable AI** (interactive global feature-importance Chart.js bar chart + issuance context), and **Forecast Scoreboard** (SkyCast ML vs persistence baseline & Open-Meteo spread + ERA5 verification status).
-- **Plan Your Day:** **Activity Planner** (continuous windows across 9 outdoor/daily activities), **Weather Assistant** (deterministic zero-LLM Q&A over live weather & ML metadata), **Personal Comfort Score** (`localStorage` preference weights with non-medical disclaimer), and **Smart Packing Assistant** (destination search + checklists within Open-Meteo's 7-day forecast horizon).
-- **Explore & Export:** **Future Weather Replay** (`168h` single-fetch sky/audio playback with `Return to Live Weather`), **Weather Time Machine** (historical ERA5 UTC hourly replay), **Weather Anomaly Detection** (departures relative to recent ERA5 reference periods), **Immersive Weather Mode** (fullscreen viewport sky + ambient sound), downloadable **CSV / Print reports**, and an installable **PWA manifest + network-first offline fallback service worker** (`/sw.js`).
+Optional offline dataset download, retraining & evaluation (never executed on the hosting server):
 
-## Atmospheric sky, Web Audio & tuning guide
+```powershell
+pip install -r requirements-ml.txt
+python scripts/download_data.py --cities all-ml --years 2
+python scripts/train_models.py --cities all-ml
+python scripts/evaluate_models.py
+```
 
-All visual atmospheres and optional ambient audio execute client-side with zero external assets (`₹0` extra bandwidth):
+Automated verification & live smoke suite:
 
-- **Sky & lighting ([`app/static/css/scenes.css`](app/static/css/scenes.css), [`app/static/js/core/background.js`](app/static/js/core/background.js)):** Multi-stop CSS sky gradients cross-fade over ~1.1 s while Canvas 2D (`~30 FPS`, `dpr <= 1.5`, pauses on hidden tabs and switches to a static sky frame under reduced motion) renders wispy cirrus clouds, sunlit upper-right core/halo, 7 feathered diagonal sunlight rays, 5 optical lens flare reflections, cloud-cover sun occlusion, 3-depth wind-tilted rain + optional rain-on-glass beads, recursive branching lightning bolts, moon + twinkling stars, snow, fog, and golden-hour sunrise/sunset.
-- **Weather audio ([`app/static/js/core/audio.js`](app/static/js/core/audio.js), [`app/static/audio/`](app/static/audio/LICENSES.md)):** Single `AudioContext` routed through a soft `DynamicsCompressorNode`, **OFF by default**, initialized only after clicking `#sound-btn` or the Weather Sounds switch in Settings (25% initial volume). Plays 6 locally bundled open-licensed recordings (`birds.ogg`, `light-rain.ogg`, `heavy-rain.ogg`, `thunderclap.wav`, `wind.ogg`, `night-crickets.ogg`, ~3.0 MB total, zero external runtime calls) with seamless looping, rain-ducked thunder strikes towering over downpours, cross-page one-tap resume, `#pop-sound-test` trigger inside the sound popover, and procedural Web Audio fallback.
-- **Weather Experience & Preview (`/settings`):** Toggle animations, intensity (`Low`/`Medium`/`High`), sun rays, lens flares, rain-on-glass, lightning branches, sound volume, thunder audio, and preview all 11 weather scenes in isolation without affecting live weather, location, predictions, or ML metrics.
+```powershell
+python -m pip check
+python -m compileall -q app scripts tests
+python -m pytest -ra                    # full offline suite (fake Open-Meteo + fake MET Norway)
+$env:SKYCAST_LIVE="1"; python -m pytest -m live -ra
+```
 
-| To tune | Where to edit |
-|---|---|
-| Sun position (`sunPosition()` `x`/`y`/`scale`) | [`app/static/js/core/background.js`](app/static/js/core/background.js) |
-| Sun brightness, ray alpha/count & lens flare opacity | `drawSunAndRays()` & `drawLensFlares()` in [`app/static/js/core/background.js`](app/static/js/core/background.js) |
-| Sky gradient palette & hero card glass glow | `body[data-scene=...]` tokens in [`app/static/css/scenes.css`](app/static/css/scenes.css) |
-| Cloud count / speed, rain density, lightning interval | `buildSceneEntities()` & `drawLightning()` in [`app/static/js/core/background.js`](app/static/js/core/background.js) |
-| Default audio volume or optional licensed `.mp3` tracks | `DEFAULT_WEATHER_FX` in [`store.js`](app/static/js/core/store.js) & `OPTIONAL_AUDIO_SOURCES` in [`audio.js`](app/static/js/core/audio.js) (`/static/audio/*.mp3`) |
+---
 
-## Privacy
+## Docker, Render & Optional Deployment
 
-The browser's location is rounded to 2 decimals (about 1 km), kept in that tab's `sessionStorage` only, and sent to this
-API as query parameters. The server's database stores no coordinates, IP address or user id, and the Docker command turns
-off Uvicorn's access log so those query strings are not written to host logs. (Running `uvicorn` locally prints access
-logs unless you add `--no-access-log`.) There are no analytics or tracking scripts.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [COSTS.md](COSTS.md) for step-by-step free-tier deployment guides and config flags (`ENVIRONMENT`, `NOMINATIM_CONTACT`, `DATABASE_URL`, `CORS_ORIGINS`, `MODEL_CACHE_SIZE`, `ENABLE_XGBOOST`, `OVERLAY_TILE_URL`):
 
-## Known limitations
+- **Render Free (Primary Host — live at [sky-cast-ai.onrender.com](https://sky-cast-ai.onrender.com/)):** Configured in `render.yaml` (`plan: free`) and `Dockerfile` running a single Uvicorn worker (`--no-access-log`, `MODEL_CACHE_SIZE=2`). Measured local Windows runtime RSS via `/api/ready`: `87.2–110.5 MB` active serving (`56.0–62.1 MB` idle resting, `179.1 MB` immediately after 20-prediction inference, `238.7 MB` peak under concurrent analytics + multi-city ML load — safely inside Render's `512 MB` RAM limit).
+- **Optional Supabase Free (`DATABASE_URL`):** Recommended only if tracked ML predictions need to persist across Render spin-downs/redeploys.
+- **Optional Vercel Hobby (`scripts/build_static.py`):** Outputs a **4.94 MB** (`87` files, `25` HTML pages) CDN static build. Monolithic Python serverless compatibility (`~363.11 MB` equivalent) is documented in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) along with read-only SQLite caveats.
 
-- Models are trained on two years of ERA5 reanalysis (`2024-12-07` to `2026-12-06` UTC), which covers each season twice and leaves only `2026-08-20` to `2026-12-06` in the held-out test split; models are single-city; live inputs come from the forecast API while training used ERA5 (small train/serve shift).
-- Verification compares with ERA5 (about 5 days delayed), not with weather stations.
-- Render free tier: 0.1 CPU, sleeps after 15 min idle (about 1 min wake), temporary disk. Details: [docs/FREE_HOSTING_LIMITATIONS.md](docs/FREE_HOSTING_LIMITATIONS.md).
-- Open-Meteo's free tier is for non-commercial use; this is a portfolio project.
-- The map shows live temperatures, not radar or satellite imagery.
-- Per-IP rate limiting is in-memory and best-effort.
-- Rule-based insights and ML forecasts are informational, **not official warnings**.
+---
 
-## Repository map
+## Test Summary (Final Release Verification)
 
-`app/` backend + frontend · `scripts/` data/training/evaluation/reconcile/static-build CLIs · `artifacts/` trained models
-(committed for deployment) · `tests/` pytest suite + fake upstream · `docs/` methodology, deployment, limitations,
-data sources, resume/interview notes · `AGENTS.md` rules for AI coding agents · `COSTS.md` every service and its limits.
+| Check | Result | Scope & Notes |
+|---|---|---|
+| `python -m pytest -ra` | **242 passed, 3 skipped, 0 failed** | Full offline regression suite covering ML pipeline/leakage, UTC grid, API contracts, 429 cooldown + MET Norway global TZ/solar fallback, hybrid Photon OSM + Open-Meteo worldwide search (suburbs, stations, villages, typos), locality resolution, Intelligence views, CSP/no-inline checks, secrets/licences, and PWA assets. (`3` skips = opt-in `SKYCAST_LIVE=1` checks.) |
+| `pip check` · `compileall` · `node --check` | **PASS** | `0` broken dependencies; bytecode & JS syntax (`29` ES modules + `sw.js`) exited `0`. |
+| Worldwide Search, Map & Chromium QA (`1440×900` & `390×844`) | **0 new console / 0 HTTP ≥400 errors** | Verified Bengaluru default, `#geo-help-modal` hidden, **High** intensity reset, global search across `12` world regions (`Central Silk Board`, `Bommanahalli`, `Velachery`, `Devasugur`, `Camden Town`, `Brooklyn`, `Shibuya`, `Paris`, `Dubai`, `Nairobi`, `Adelaide`, `São Paulo`, Hindi `दिल्ली`, Japanese `東京`), `/map` search/canvas-click popup/recenter, `/compare`, mobile zero-overflow (`375.2 <= 390px`), and Weather Assistant missing-data honesty. |
+| Live Render (`https://sky-cast-ai.onrender.com/`) API probe | **200 OK weather/metrics/compare** | Verified live `/api/ready`, `/api/models/metrics`, and MET Norway CC BY 4.0 fallback serving `/api/weather/current`, `/forecast`, and `/compare` (`POST /api/predict` honestly returned `503 upstream_quota_exceeded` during Open-Meteo shared-IP cooldown). |
+| **Not executed locally** | Docker build/run; `SKYCAST_LIVE=1` in final turn | Docker Desktop engine not running locally; `SKYCAST_LIVE=1` passed `3/3` in prior baseline audit (`18.76s`). |
 
-## Licence and attribution
+---
 
-MIT (see [LICENSE](LICENSE)). Weather, air-quality and geocoding data by [Open-Meteo.com](https://open-meteo.com/)
-(CC BY 4.0) with free forecast fallback by [MET Norway](https://api.met.no/) (CC BY 4.0); ERA5 contains modified Copernicus Climate Change Service information; maps and place names ©
-[OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Bundled: Chart.js (MIT), Lucide (ISC),
-Leaflet (BSD-2), Fraunces and Instrument Sans (SIL OFL 1.1).
+## Project Limitations
+
+- Models are trained on **2 years** of ERA5 reanalysis (`2024-12-07` to `2026-12-06` UTC), leaving a seasonal held-out test window (`2026-08-20` to `2026-12-06`) and slight distribution shift vs live operational forecast inputs.
+- ERA5 verification lags real time by ~5–6 days and compares forecasts to grid reanalysis rather than ground weather stations.
+- ML predictions are strictly single-city within `25 km` of the 5 trained Indian cities and are unavailable when Open-Meteo's 168 h hourly history endpoint returns HTTP `429` without a fresh cache entry.
+- Render Free instances (`0.1 CPU`, `512 MB` RAM) sleep after 15 min idle (~1 min cold wake) and use an ephemeral filesystem unless `DATABASE_URL` is configured.
+- Weather insights and ML forecasts are informational portfolio features and are **not official weather warnings**.
+- **Search & Geocoding Coverage Notes:** Photon (`photon.komoot.io`) + Open-Meteo Geocoding rely on community OpenStreetMap and populated-place indexes; some non-Latin regional scripts (e.g. Kannada `ಬೆಂಗಳೂರು`) or brand-new local colonies may not resolve by text, though any valid coordinate worldwide remains selectable directly on the interactive `/map`. Exact GPS locality precision depends on the visitor's hardware/browser permissions.
+- **Weather Spatial Resolution:** Even when a narrow suburb, junction, or station is resolved by coordinates, meteorological forecasts come from regional grid weather models (~1–11 km / global NWP resolution), not street-level weather sensors.
+
+---
+
+## Data Sources & Licensing
+
+- **Code:** [MIT License](LICENSE)
+- **Live Weather, Geocoding, AQI & ERA5 Archive:** [Open-Meteo.com](https://open-meteo.com/) (`CC BY 4.0`); historical reanalysis contains modified Copernicus Climate Change Service (C3S / ECMWF ERA5) information (`~5–6 day` archive lag).
+- **Fallback Live Forecast Provider:** [MET Norway Locationforecast 2.0](https://api.met.no/) (`CC BY 4.0` / NLOD 2.0) with deterministic astronomical sunrise/sunset calculations via NOAA solar equations.
+- **City & Worldwide Place Search:** [Photon (Komoot)](https://photon.komoot.io/) (OSM `ODbL`, free keyless) merged with [Open-Meteo Geocoding](https://open-meteo.com/).
+- **Reverse Geocoding & Map Tiles:** Nominatim & map tiles © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (`ODbL`).
+- **Bundled Libraries, Fonts & Audio:** Chart.js (`MIT`), Lucide (`ISC`), Leaflet (`BSD-2`), Fraunces & Instrument Sans (`SIL OFL 1.1`), locally bundled audio soundscapes documented in [app/static/audio/LICENSES.md](app/static/audio/LICENSES.md). Full cost & free-limit breakdown in [COSTS.md](COSTS.md) and [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).

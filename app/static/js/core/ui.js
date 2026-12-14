@@ -13,15 +13,25 @@ export const ico = (name, cls = "") => `<i data-lucide="${esc(name)}" class="ico
 
 export function setHtml(el, html) { if (!el) return; el.innerHTML = html; icons(el); }
 
+const toastTimers = new WeakMap();
+
 export function toast(message, type = "info", ms = 5200) {
   const host = $("#toasts"); if (!host) return;
+  const key = `${type}:${message}`;
+  const existing = [...host.children].find((el) => el.dataset.toastKey === key);
+  if (existing) {
+    clearTimeout(toastTimers.get(existing));
+    toastTimers.set(existing, setTimeout(() => existing.remove(), ms));
+    return;
+  }
   const names = { info: "info", ok: "circle-check", warn: "triangle-alert", error: "triangle-alert" };
   const t = document.createElement("div");
   t.className = `toast ${type}`;
+  t.dataset.toastKey = key;
   t.innerHTML = `${ico(names[type] || "info")}<div>${esc(message)}</div>`;
   host.appendChild(t); icons(t);
   while (host.children.length > 3) host.firstChild.remove();
-  setTimeout(() => t.remove(), ms);
+  toastTimers.set(t, setTimeout(() => t.remove(), ms));
 }
 
 export const skeleton = {

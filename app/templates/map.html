@@ -3,9 +3,21 @@
 {% block head %}<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">{% endblock %}
 {% block vendor_scripts %}<script src="/static/vendor/leaflet/leaflet.js"></script>{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Weather map</h1><p>Click any point on the map to see its current weather. Pins show live temperatures for the configured cities.</p></div></div>
+<div class="page-head"><div><h1>Weather map</h1><p>Search any place worldwide or click anywhere on the map (including villages and rural coordinates) for live weather.</p></div></div>
 <div class="grid">
-  <section class="glass col-8" aria-label="Interactive map"><div class="map-box large" id="map" role="region" aria-label="Interactive weather map"></div></section>
+  <section class="glass col-8" aria-label="Interactive map">
+    <div class="toolbar map-toolbar">
+      <div class="search" style="flex:1 1 260px;max-width:none">
+        <i data-lucide="search" class="icon search-icon"></i>
+        <input id="map-search" type="search" role="combobox" aria-expanded="false" aria-controls="map-suggest" aria-autocomplete="list"
+               placeholder="Search city, suburb, station, or village on map…" autocomplete="off" spellcheck="false" maxlength="80" aria-label="Search map location">
+        <button class="btn ghost btn-icon small clear" id="map-search-clear" type="button" aria-label="Clear map search" hidden><i data-lucide="x" class="icon"></i></button>
+        <div class="suggest" id="map-suggest" role="listbox" hidden></div>
+      </div>
+      <button class="btn small" id="map-recenter" type="button"><i data-lucide="locate" class="icon"></i>Active location</button>
+    </div>
+    <div class="map-box large" id="map" role="region" aria-label="Interactive weather map"></div>
+  </section>
   <aside class="col-4 map-side">
     <section class="glass" aria-labelledby="h-sel"><div class="panel-head"><h2 id="h-sel"><i data-lucide="map-pin" class="icon"></i>Selected point</h2></div><div id="map-panel"></div></section>
     <section class="glass" aria-labelledby="h-layers"><div class="panel-head"><h2 id="h-layers"><i data-lucide="layers" class="icon"></i>Layers</h2></div><div id="map-layers"></div></section>

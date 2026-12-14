@@ -320,7 +320,7 @@ async function renderAdaptive() {
           <div class="xs muted">${lp ? `Target: ${fmtDateTime(lp.target_time_local)}` : esc(appCtx.livePredictError || "Stale input")}</div>
         </div>
         <div class="intel-stat-card">
-          <div class="k">Open-Meteo Forecast (Blue)</div>
+          <div class="k">${appCtx.forecast?.meta?.fallback ? "Provider Forecast (MET Norway Fallback)" : "Open-Meteo Forecast (Blue)"}</div>
           <div class="v num" style="color:var(--accent-provider)">${lp && isNum(lp.provider_forecast_temp_c) ? fmtTempUnit(lp.provider_forecast_temp_c, 1) : "—"}</div>
           <div class="xs muted">${diff !== null ? `ML vs Provider Difference: ${diff >= 0 ? "+" : ""}${fmtDelta(diff, 2)}` : "External provider comparison"}</div>
         </div>
@@ -330,6 +330,7 @@ async function renderAdaptive() {
           <div class="xs muted">Test MAE ${fmtDelta(ad.best.mae, 2)} · RMSE ${fmtDelta(ad.best.rmse, 2)} · Val N=${ad.best.n_val ? Number(ad.best.n_val).toLocaleString() : "—"}</div>
         </div>
       </div>
+      ${!lp && appCtx.livePredictError ? banner("warn", `<strong>Live ML inputs unavailable:</strong> ${esc(appCtx.livePredictError)} Offline benchmark metrics and model-selection rationale remain active below.`) : ""}
       ${banner("info", `<strong>Model Selection Rationale:</strong> ${esc(ad.rationale)} · Skill vs persistence: <strong>+${ad.best.skill_vs_persistence_pct.toFixed(1)}%</strong>.`)}
       <div class="row between">
         <div class="row">${metricBtns}</div>
@@ -401,19 +402,32 @@ async function renderTrust() {
   const testSplit = meta.splits?.test;
   const evalPeriod = testSplit ? `${testSplit.start.slice(0, 10)} to ${testSplit.end.slice(0, 10)}` : "Chronological test split";
 
+  const hasLiveBands = isLocal && !!(appCtx.livePredict?.predictions?.length);
   const horizonBands = meta.horizons.map((h) => {
     const info = meta.models?.[targetModel]?.horizons?.[String(h)];
-    const liveH = appCtx.livePredict?.predictions?.find((x) => x.model === targetModel && x.horizon_h === h);
+    const liveH = hasLiveBands ? appCtx.livePredict?.predictions?.find((x) => x.model === targetModel && x.horizon_h === h) : null;
     if (!info) return null;
-    const baseT = liveH ? liveH.predicted_temp_c : appCtx.current?.current?.temperature_c ?? 25;
-    const lo = liveH ? liveH.interval.lower_c : +(baseT + info.interval.lower_offset).toFixed(2);
-    const hi = liveH ? liveH.interval.upper_c : +(baseT + info.interval.upper_offset).toFixed(2);
-    return { h, lo, hi, pred: liveH?.predicted_temp_c ?? baseT, info };
+    if (liveH) {
+      return { h, lo: liveH.interval.lower_c, hi: liveH.interval.upper_c, pred: liveH.predicted_temp_c, isOffset: false, info };
+    }
+    return {
+      h,
+      lo: +info.interval.lower_offset.toFixed(2),
+      hi: +info.interval.upper_offset.toFixed(2),
+      pred: null,
+      isOffset: true,
+      info,
+    };
   }).filter(Boolean);
+  const offsetMode = !horizonBands.some((b) => !b.isOffset);
 
   setHtml(body, `
     <div class="stack">
-      ${!isLocal ? banner("warn", `Location is outside the 25 km trained ML radius — displaying calibrated empirical reference intervals for <strong>${esc(meta.city.name)} (${esc(modelLabel(targetModel))})</strong>.`) : ""}
+      ${!isLocal
+        ? banner("warn", `Location is outside the 25 km trained ML radius — displaying calibrated empirical offset spans for <strong>${esc(meta.city.name)} (${esc(modelLabel(targetModel))})</strong> instead of fabricating a local prediction.`)
+        : !lp
+          ? banner("warn", `${esc(appCtx.livePredictError || "Live ML point predictions are temporarily unavailable")} — showing calibrated empirical validation-residual offset spans for <strong>${esc(meta.city.name)} (${esc(modelLabel(targetModel))})</strong>.`)
+          : ""}
       <div class="row between">
         <div class="seg" role="group" aria-label="Horizon">${HORIZONS.map((h) => `<button type="button" data-th="${h}" aria-pressed="${h === appCtx.horizon}">+${h}h</button>`).join("")}</div>
         <span class="badge provider">${esc(meta.city.name)} · ${esc(modelLabel(targetModel))}</span>
@@ -421,7 +435,7 @@ async function renderTrust() {
       <div class="replay-meta-grid">
         <div class="intel-stat-card">
           <div class="k">Predicted Temp &amp; 80% Range</div>
-          <div class="v num" style="color:var(--accent-ml)">${lp ? `${fmtTempUnit(lp.predicted_temp_c, 1)}` : "Reference Band"}</div>
+          <div class="v num" style="color:var(--accent-ml)">${lp ? `${fmtTempUnit(lp.predicted_temp_c, 1)}` : "Residual Offset"}</div>
           <div class="xs muted">Bounds: ${lp ? `${fmtTempUnit(lp.interval.lower_c, 1)} to ${fmtTempUnit(lp.interval.upper_c, 1)}` : iv ? `[${iv.lower_offset.toFixed(2)}, +${iv.upper_offset.toFixed(2)}] °C` : "—"}</div>
         </div>
         <div class="intel-stat-card">
@@ -441,20 +455,20 @@ async function renderTrust() {
         </div>
       </div>
       <div>
-        <div class="panel-head"><h3>Horizontal Temperature Interval Range (°C across horizons)</h3><span class="sub">10th–90th empirical validation-residual span</span></div>
+        <div class="panel-head"><h3>${offsetMode ? "Calibrated Validation-Residual Offset Span (°C around point forecast)" : "Horizontal Temperature Interval Range (°C across horizons)"}</h3><span class="sub">10th–90th empirical validation-residual span</span></div>
         <div class="chart-box" style="height:240px"><canvas id="intel-trust-chart" role="img" aria-label="Horizontal temperature prediction range visualization"></canvas></div>
       </div>
       ${banner("info", "<strong>Interval vs Error vs Accuracy:</strong> A <em>prediction interval</em> estimates where 80% of future outcomes typically land around a point forecast; <em>historical MAE</em> is average past error in °C; regression tasks report MAE/RMSE/R² and skill vs persistence rather than an invented confidence %.")}
       <div style="overflow:auto">
         <table class="data">
-          <thead><tr><th>Horizon</th><th>Lower Bound</th><th>Predicted Point</th><th>Upper Bound</th><th>Actual Test Coverage</th><th>Calibration N</th><th>Test MAE</th></tr></thead>
+          <thead><tr><th>Horizon</th><th>${offsetMode ? "Lower Offset" : "Lower Bound"}</th><th>Predicted Point</th><th>${offsetMode ? "Upper Offset" : "Upper Bound"}</th><th>Actual Test Coverage</th><th>Calibration N</th><th>Test MAE</th></tr></thead>
           <tbody>
             ${horizonBands.map((b) => `
               <tr class="${b.h === appCtx.horizon ? "row-best" : ""}">
                 <td class="num">+${b.h}h</td>
-                <td class="num">${fmtTempUnit(b.lo, 1)}</td>
-                <td class="num" style="color:var(--accent-ml)">${fmtTempUnit(b.pred, 1)}</td>
-                <td class="num">${fmtTempUnit(b.hi, 1)}</td>
+                <td class="num">${b.isOffset ? `${b.lo >= 0 ? "+" : ""}${fmtDelta(b.lo, 2)}` : fmtTempUnit(b.lo, 1)}</td>
+                <td class="num" style="color:var(--accent-ml)">${b.pred !== null ? fmtTempUnit(b.pred, 1) : "—"}</td>
+                <td class="num">${b.isOffset ? `${b.hi >= 0 ? "+" : ""}${fmtDelta(b.hi, 2)}` : fmtTempUnit(b.hi, 1)}</td>
                 <td class="num">${(b.info.interval.empirical_test_coverage * 100).toFixed(1)}%</td>
                 <td class="num">${Number(b.info.interval.n_calibration || 0).toLocaleString()}</td>
                 <td class="num">${b.info.metrics.test.mae.toFixed(2)} °C</td>
@@ -472,7 +486,7 @@ async function renderTrust() {
     data: {
       labels: horizonBands.map((b) => `+${b.h}h`),
       datasets: [{
-        label: "80% Empirical Temperature Range (°C)",
+        label: offsetMode ? "80% Empirical Offset Span (°C)" : "80% Empirical Temperature Range (°C)",
         data: horizonBands.map((b) => [b.lo, b.hi]),
         backgroundColor: horizonBands.map((b) => (b.h === appCtx.horizon ? alpha(p.ml, 0.72) : alpha(p.provider, 0.45))),
         borderColor: horizonBands.map((b) => (b.h === appCtx.horizon ? p.ml : p.provider)),
@@ -485,7 +499,7 @@ async function renderTrust() {
       indexAxis: "y",
       plugins: { legend: { display: false } },
       scales: {
-        x: axis("Temperature Range (°C)"),
+        x: axis(offsetMode ? "Validation Residual Offset (°C)" : "Temperature Range (°C)"),
         y: { grid: { display: false } },
       },
     },
@@ -1271,7 +1285,7 @@ function downloadFeatureCsv() {
   const cur = currentSample();
   const rows = [["feature", "metric", "value", "context"]];
   rows.push([view, "location", placeLabel(appCtx.loc), `lat=${appCtx.loc?.lat}; lon=${appCtx.loc?.lon}`]);
-  rows.push([view, "current_weather", cur ? fmtTempUnit(cur.temperature_c, 1) : "—", cur?.weather?.description || "Open-Meteo live weather"]);
+  rows.push([view, "current_weather", cur ? fmtTempUnit(cur.temperature_c, 1) : "—", cur?.weather?.description || (appCtx.current?.meta?.fallback ? "MET Norway fallback weather" : "Open-Meteo live weather")]);
 
   if (view === "adaptive-ai" && appCtx.adaptive?.ranked?.length) {
     for (const r of appCtx.adaptive.ranked) {

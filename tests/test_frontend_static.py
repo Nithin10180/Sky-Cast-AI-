@@ -141,8 +141,25 @@ def test_location_behaviour_is_explicit_high_accuracy_and_session_scoped():
     geo = (STATIC / "js" / "core" / "geolocate.js").read_text(encoding="utf-8")
     shell = (STATIC / "js" / "core" / "shell.js").read_text(encoding="utf-8")
     store = (STATIC / "js" / "core" / "store.js").read_text(encoding="utf-8")
+    ui = (STATIC / "js" / "core" / "ui.js").read_text(encoding="utf-8")
+    intel = (STATIC / "js" / "pages" / "intelligence.js").read_text(encoding="utf-8")
+    rules = (STATIC / "js" / "core" / "intelligence_rules.js").read_text(encoding="utf-8")
+    base = (APP / "templates" / "base.html").read_text(encoding="utf-8")
+    map_html = (APP / "templates" / "map.html").read_text(encoding="utf-8")
+    map_js = (STATIC / "js" / "pages" / "map.js").read_text(encoding="utf-8")
     assert "enableHighAccuracy: true" in geo and "maximumAge: 0" in geo and "1000" in geo and "approx:" in geo
-    assert "firstVisitLocation" not in shell and "#global-search" not in shell.split("export function reportGeoError")[1].split("}")[0]
+    assert "firstVisitLocation" not in shell and "#global-search" not in shell.split("export function reportGeoError")[1].split("openGeoHelpModal")[0]
     assert 'ls.get("skycast.location"' not in store and "skycast.session_loc" in store
     assert 'name: "Bengaluru"' in store and "DEFAULT_LOCATION" in shell
     assert 'intensity: "high"' in store and '|| "high"' in (STATIC / "js" / "core" / "background.js").read_text(encoding="utf-8")
+    assert "toastKey" in ui
+    assert "?? 25" not in intel
+    for el_id in ["geo-help-modal", "geo-retry-btn", "geo-dismiss-btn"]:
+        assert el_id in base, el_id
+    for el_id in ["map-search", "map-suggest", "map-recenter"]:
+        assert el_id in map_html and el_id in map_js, el_id
+    assert "attachSearch" in map_js and "pointPopupHtml" in map_js and "precipitation_mm" in map_js
+    assert "precipitation_probability_pct ?? 0" not in rules and "precipitation_probability_max_pct ?? 0" not in rules
+    assert "temp_min_c ?? 20" not in rules and "temp_max_c ?? 25" not in rules
+    search_js = (STATIC / "js" / "core" / "search.js").read_text(encoding="utf-8")
+    assert "dedupeParts" in search_js

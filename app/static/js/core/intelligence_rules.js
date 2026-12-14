@@ -177,15 +177,20 @@ export function scoreActivities(hourly = [], daily = [], comfortPrefs = DEFAULT_
     const avgScore = Math.round(winSlice.reduce((a, b) => a + b.score, 0) / winSlice.length);
     const startHr = winSlice[0].hr;
     const endHr = winSlice[winSlice.length - 1].hr;
-    const peakTemp = Math.max(...winSlice.map((x) => x.hr.temperature_c ?? -99));
-    const maxRainProb = Math.max(...winSlice.map((x) => x.hr.precipitation_probability_pct ?? 0));
-    const avgWind = winSlice.reduce((a, b) => a + (b.hr.wind_speed_kmh ?? 0), 0) / winSlice.length;
+    const temps = winSlice.map((x) => x.hr.temperature_c).filter(isNum);
+    const peakTemp = temps.length ? Math.max(...temps) : null;
+    const probs = winSlice.map((x) => x.hr.precipitation_probability_pct).filter(isNum);
+    const maxRainProb = probs.length ? Math.max(...probs) : null;
+    const winds = winSlice.map((x) => x.hr.wind_speed_kmh).filter(isNum);
+    const avgWind = winds.length ? winds.reduce((a, b) => a + b, 0) / winds.length : null;
+    const rainText = maxRainProb !== null ? `, rain ${Math.round(maxRainProb)}%` : "";
+    const windText = avgWind !== null ? `, wind ${fmtWind(avgWind)} ${windUnit()}` : "";
     return {
       score: avgScore,
       windowLabel: `${fmtDate(startHr.time)}, ${fmtClock(startHr.time)} – ${fmtClock(endHr.time)}`,
-      reason: `${fmtDate(startHr.time)}, ${fmtClock(startHr.time)}–${fmtClock(endHr.time)} · up to ${peakTemp > -90 ? fmtTempUnit(peakTemp) : "—"}, rain ${Math.round(maxRainProb)}%, wind ${fmtWind(avgWind)} ${windUnit()}.`,
+      reason: `${fmtDate(startHr.time)}, ${fmtClock(startHr.time)}–${fmtClock(endHr.time)}${peakTemp !== null ? ` · up to ${fmtTempUnit(peakTemp)}` : ""}${rainText}${windText}.`,
       topFactor: winSlice[0].note,
-      peakTempC: peakTemp > -90 ? peakTemp : null,
+      peakTempC: peakTemp,
       maxRainProbPct: maxRainProb,
       avgWindKmh: avgWind,
     };
@@ -247,9 +252,12 @@ export function recommendPacking(dailyRows = [], startDate, endDate) {
   if (!rows.length) {
     return { items: [], daysCovered: 0, summary: "No forecast days fall inside the selected date window (provider covers ~7 days ahead)." };
   }
-  const minT = Math.min(...rows.map((r) => (isNum(r.temp_min_c) ? r.temp_min_c : 99)));
-  const maxT = Math.max(...rows.map((r) => (isNum(r.temp_max_c) ? r.temp_max_c : -99)));
-  const maxPop = Math.max(...rows.map((r) => (isNum(r.precipitation_probability_max_pct) ? r.precipitation_probability_max_pct : 0)));
+  const minTemps = rows.map((r) => r.temp_min_c).filter(isNum);
+  const maxTemps = rows.map((r) => r.temp_max_c).filter(isNum);
+  const popVals = rows.map((r) => r.precipitation_probability_max_pct).filter(isNum);
+  const minT = minTemps.length ? Math.min(...minTemps) : 99;
+  const maxT = maxTemps.length ? Math.max(...maxTemps) : -99;
+  const maxPop = popVals.length ? Math.max(...popVals) : null;
   const totalRain = rows.reduce((a, r) => a + (isNum(r.precipitation_sum_mm) ? r.precipitation_sum_mm : 0), 0);
   const maxWind = Math.max(...rows.map((r) => (isNum(r.wind_speed_max_kmh) ? r.wind_speed_max_kmh : 0)));
   const maxUv = Math.max(...rows.map((r) => (isNum(r.uv_index_max) ? r.uv_index_max : 0)));
@@ -259,10 +267,11 @@ export function recommendPacking(dailyRows = [], startDate, endDate) {
   });
 
   const items = [];
-  if (maxPop >= 35 || totalRain >= 1.5) {
-    items.push({ item: "Compact Umbrella", priority: "Essential", reason: `Rain probability peaks at ${Math.round(maxPop)}% (${fmtPrecip(totalRain)} ${precipUnit()} total forecast precipitation).` });
+  if ((maxPop !== null && maxPop >= 35) || totalRain >= 1.5) {
+    const probTxt = maxPop !== null ? `peaks at ${Math.round(maxPop)}% (` : "(";
+    items.push({ item: "Compact Umbrella", priority: "Essential", reason: `Rain forecast ${probTxt}${fmtPrecip(totalRain)} ${precipUnit()} expected precipitation).` });
   }
-  if (maxPop >= 60 || totalRain >= 8) {
+  if ((maxPop !== null && maxPop >= 60) || totalRain >= 8) {
     items.push({ item: "Waterproof Raincoat", priority: "Essential", reason: `Sustained wet periods expected with up to ${fmtPrecip(totalRain)} ${precipUnit()} precipitation.` });
   }
   if (anySnow || (minT < 10 && minT < 99)) {
@@ -322,28 +331,56 @@ export function answerWeatherQuestion(query, ctx = {}) {
   }
 
   if (/umbrella|carry.*rain|rain.*today/.test(q) && !/tomorrow/.test(q)) {
-    const peakPop = next24.length ? Math.max(...next24.map((h) => h.precipitation_probability_pct ?? 0)) : current?.precipitation_probability_max_pct ?? 0;
-    const totalMm = next24.reduce((a, h) => a + (h.precipitation_mm ?? 0), 0);
-    const wetHr = next24.find((h) => (h.precipitation_probability_pct ?? 0) >= 40 || (h.precipitation_mm ?? 0) >= 0.3);
-    const yes = peakPop >= 40 || totalMm >= 0.5 || (current?.precipitation_mm ?? 0) > 0;
+    const probVals = next24.map((h) => h.precipitation_probability_pct).filter(isNum);
+    const mmVals = next24.map((h) => h.precipitation_mm).filter(isNum);
+    const curMm = isNum(current?.precipitation_mm) ? current.precipitation_mm : null;
+    if (!probVals.length && !mmVals.length && curMm === null) {
+      return {
+        supported: true,
+        title: "Rain forecast unavailable",
+        answer: `Precipitation probability and rainfall amounts are unavailable for the next 24 hours in ${placeName}.`,
+        disclaimer,
+      };
+    }
+    const peakPop = probVals.length ? Math.max(...probVals) : null;
+    const totalMm = mmVals.length ? mmVals.reduce((a, b) => a + b, 0) : curMm;
+    const wetHr = next24.find((h) => (isNum(h.precipitation_probability_pct) && h.precipitation_probability_pct >= 40) || (isNum(h.precipitation_mm) && h.precipitation_mm >= 0.3));
+    const yes = (peakPop !== null && peakPop >= 40) || (totalMm !== null && totalMm >= 0.5) || (curMm !== null && curMm > 0);
+    const parts = [];
+    if (peakPop !== null) parts.push(`${yes ? "rain probability peaks at" : "max"} ${Math.round(peakPop)}% probability`);
+    else parts.push("rain probability % unavailable from provider");
+    if (totalMm !== null) parts.push(`${fmtPrecip(totalMm)} ${precipUnit()} expected rain`);
     return {
       supported: true,
       title: yes ? "Yes — bring an umbrella" : "Probably not needed",
       answer: yes
-        ? `Over the next 24 hours in ${placeName}, rain probability peaks at ${Math.round(peakPop)}% (${fmtPrecip(totalMm)} ${precipUnit()} expected${wetHr ? `, starting around ${fmtClock(wetHr.time)}` : ""}).`
-        : `Rain chances stay low over the next 24 hours in ${placeName} (max ${Math.round(peakPop)}% probability, ${fmtPrecip(totalMm)} ${precipUnit()}).`,
+        ? `Over the next 24 hours in ${placeName}, ${parts.join(", ")}${wetHr ? ` (starting around ${fmtClock(wetHr.time)})` : ""}.`
+        : `Rain risk looks low over the next 24 hours in ${placeName} (${parts.join(", ")}).`,
       disclaimer,
     };
   }
 
   if (/tomorrow.*(rain|precip|umbrella|wet)|(rain|precip).*tomorrow/.test(q)) {
     if (!tomorrow) return { supported: true, title: "Tomorrow's forecast unavailable", answer: "Tomorrow's daily forecast row is not loaded yet.", disclaimer };
-    const pop = tomorrow.precipitation_probability_max_pct ?? 0;
-    const mm = tomorrow.precipitation_sum_mm ?? 0;
+    const pop = isNum(tomorrow.precipitation_probability_max_pct) ? tomorrow.precipitation_probability_max_pct : null;
+    const mm = isNum(tomorrow.precipitation_sum_mm) ? tomorrow.precipitation_sum_mm : null;
+    const provName = forecast?.meta?.fallback ? "MET Norway (fallback)" : "Open-Meteo";
+    if (pop === null && mm === null) {
+      return {
+        supported: true,
+        title: `Tomorrow (${fmtDate(tomorrow.date)}): ${tomorrow.weather?.description || "Forecast"}`,
+        answer: `${provName} does not include precipitation probability or totals for tomorrow in ${placeName} (sky outlook: ${tomorrow.weather?.description || "unavailable"}).`,
+        disclaimer,
+      };
+    }
+    const detail = [
+      pop !== null ? `up to ${Math.round(pop)}% precipitation probability` : "precipitation probability unavailable",
+      mm !== null ? `${fmtPrecip(mm)} ${precipUnit()} total rain` : null,
+    ].filter(Boolean).join(" with ");
     return {
       supported: true,
       title: `Tomorrow (${fmtDate(tomorrow.date)}): ${tomorrow.weather?.description || "Forecast"}`,
-      answer: `Open-Meteo shows up to ${Math.round(pop)}% precipitation probability with ${fmtPrecip(mm)} ${precipUnit()} total rain for ${placeName}. ${pop >= 45 || mm >= 1 ? "Plan waterproof gear." : "Rain risk appears low to moderate."}`,
+      answer: `${provName} shows ${detail} for ${placeName}. ${(pop !== null && pop >= 45) || (mm !== null && mm >= 1) ? "Plan waterproof gear." : "Rain risk appears low to moderate."}`,
       disclaimer,
     };
   }
@@ -397,19 +434,30 @@ export function answerWeatherQuestion(query, ctx = {}) {
 
   if (/wear|cloth|outfit|dress|jacket/.test(q)) {
     const rows = [today, tomorrow].filter(Boolean);
-    const minT = rows.length ? Math.min(...rows.map((r) => r.temp_min_c ?? 20)) : current?.temperature_c ?? 22;
-    const maxT = rows.length ? Math.max(...rows.map((r) => r.temp_max_c ?? 25)) : current?.temperature_c ?? 24;
-    const pop = rows.length ? Math.max(...rows.map((r) => r.precipitation_probability_max_pct ?? 0)) : 0;
+    const minList = [...rows.map((r) => r.temp_min_c), current?.temperature_c].filter(isNum);
+    const maxList = [...rows.map((r) => r.temp_max_c), current?.temperature_c].filter(isNum);
+    if (!minList.length || !maxList.length) {
+      return {
+        supported: true,
+        title: `Clothing guidance unavailable`,
+        answer: `Temperature readings are unavailable for ${placeName}, so I cannot recommend specific clothing weights.`,
+        disclaimer,
+      };
+    }
+    const minT = Math.min(...minList);
+    const maxT = Math.max(...maxList);
+    const popList = rows.map((r) => r.precipitation_probability_max_pct).filter(isNum);
+    const pop = popList.length ? Math.max(...popList) : null;
     const parts = [];
     if (minT <= 10) parts.push("warm insulated jacket/layers");
     else if (minT <= 18) parts.push("a light sweater or jacket for cooler hours");
     if (maxT >= 26) parts.push("breathable cotton/light fabrics for daytime warmth");
     else if (!parts.length) parts.push("comfortable medium-weight layers");
-    if (pop >= 40) parts.push("water-resistant outer layer or umbrella");
+    if (pop !== null && pop >= 40) parts.push("water-resistant outer layer or umbrella");
     return {
       supported: true,
       title: `Suggested clothing for ${placeName}`,
-      answer: `With temperatures between ${fmtTempUnit(minT)} and ${fmtTempUnit(maxT)} and up to ${Math.round(pop)}% rain chance, consider ${parts.join(", ")}.`,
+      answer: `With temperatures between ${fmtTempUnit(minT)} and ${fmtTempUnit(maxT)}${pop !== null ? ` and up to ${Math.round(pop)}% rain chance` : ""}, consider ${parts.join(", ")}.`,
       disclaimer,
     };
   }
@@ -436,7 +484,7 @@ export function answerWeatherQuestion(query, ctx = {}) {
       return {
         supported: true,
         title: `Best validated model: ${modelLabel(adaptive.best.model)}`,
-        answer: `For ${adaptive.cityName} at +${adaptive.horizon_h}h, ${modelLabel(adaptive.best.model)} leads validation accuracy (val MAE ${isNum(adaptive.best.val_mae) ? adaptive.best.val_mae.toFixed(2) : "—"} °C, held-out test MAE ${adaptive.best.mae.toFixed(2)} °C).`,
+        answer: `For ${adaptive.cityName} at +${adaptive.horizon_h}h, ${modelLabel(adaptive.best.model)} leads validation accuracy (val MAE ${isNum(adaptive.best.val_mae) ? adaptive.best.val_mae.toFixed(2) : "—"} °C, held-out test MAE ${isNum(adaptive.best.mae) ? adaptive.best.mae.toFixed(2) : "—"} °C).`,
         disclaimer,
       };
     }

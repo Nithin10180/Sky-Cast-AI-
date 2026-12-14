@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 
 app = FastAPI(title="Fake upstream APIs (tests only)")
 STATE = {"code": 2, "is_day": None, "fail": False, "quota": False, "om_quota_only": False}
-COUNTS = {"forecast": 0, "metno": 0, "reverse": 0}
+COUNTS = {"forecast": 0, "metno": 0, "reverse": 0, "photon": 0}
 LAST_FORECAST_PARAMS: dict = {}
 LAST_REVERSE_PARAMS: dict = {}
 TZ_OFFSET = 19800  # Asia/Kolkata; every fake place uses it
@@ -247,3 +247,36 @@ def reverse(lat: float, lon: float, format: str = "jsonv2", zoom: int = 10, addr
     if (best[5] - lat) ** 2 + (best[6] - lon) ** 2 > 4:
         return {"error": "Unable to geocode"}
     return {"display_name": f"{best[0]}, {best[1]}, {best[3]}", "address": {"city": best[0], "state": best[1], "country": best[3], "country_code": best[4].lower()}}
+
+
+PHOTON_PLACES = [
+    {"coords": [77.6239, 12.9089], "name": "Bommanahalli", "osm_key": "place", "osm_value": "suburb", "type": "locality", "city": "Bengaluru", "county": "Bangalore South", "state": "Karnataka", "country": "India", "countrycode": "IN"},
+    {"coords": [77.6214, 12.9162], "name": "Central Silk Board", "osm_key": "landuse", "osm_value": "commercial", "type": "locality", "district": "Madiwala", "city": "Bengaluru", "county": "Bangalore South", "state": "Karnataka", "country": "India", "countrycode": "IN"},
+    {"coords": [77.6103, 12.9140], "name": "BTM Layout", "osm_key": "place", "osm_value": "suburb", "type": "locality", "city": "Bengaluru", "county": "Bangalore South", "state": "Karnataka", "country": "India", "countrycode": "IN"},
+    {"coords": [80.2209, 12.9773], "name": "Velachery", "osm_key": "place", "osm_value": "suburb", "type": "locality", "city": "Chennai", "county": "Chennai District", "state": "Tamil Nadu", "country": "India", "countrycode": "IN"},
+    {"coords": [80.2739, 13.0817], "name": "Central Metro", "osm_key": "railway", "osm_value": "station", "type": "house", "locality": "Periamet", "city": "Chennai", "county": "Chennai District", "state": "Tamil Nadu", "country": "India", "countrycode": "IN"},
+    {"coords": [77.3531, 16.3675], "name": "Shaktinagar", "osm_key": "place", "osm_value": "suburb", "type": "district", "city": "Yadlapuru", "county": "Rayachuru taluku", "state": "Karnataka", "country": "India", "countrycode": "IN"},
+    {"coords": [77.3640, 16.3717], "name": "Devasuguru", "osm_key": "place", "osm_value": "village", "type": "city", "county": "Rayachuru taluku", "state": "Karnataka", "country": "India", "countrycode": "IN"},
+    {"coords": [78.3916, 17.4409], "name": "Madhapur", "osm_key": "place", "osm_value": "suburb", "type": "locality", "city": "Hyderabad", "county": "Serilingampalle mandal", "state": "Telangana", "country": "India", "countrycode": "IN"},
+    {"coords": [-73.9497, 40.6526], "name": "Brooklyn", "osm_key": "place", "osm_value": "suburb", "type": "district", "city": "New York", "state": "New York", "country": "United States", "countrycode": "US"},
+    {"coords": [139.6965, 35.6634], "name": "Shibuya", "osm_key": "place", "osm_value": "city", "type": "district", "city": "Tokyo", "country": "Japan", "countrycode": "JP"},
+    {"coords": [-0.1428, 51.5393], "name": "Camden Town", "osm_key": "place", "osm_value": "town", "type": "district", "city": "London", "state": "England", "country": "United Kingdom", "countrycode": "GB"},
+    {"coords": [77.6299, 13.0015], "name": "Bengalore Tyre Service", "osm_key": "shop", "osm_value": "car_repair", "type": "house", "city": "Bengaluru", "state": "Karnataka", "country": "India", "countrycode": "IN"},
+]
+
+
+@app.get("/photon")
+def photon(q: str = "", limit: int = 8, lat: float | None = None, lon: float | None = None):
+    COUNTS["photon"] += 1
+    if STATE["fail"]:
+        return JSONResponse({"error": "fake photon error"}, status_code=500)
+    if STATE["quota"]:
+        return JSONResponse({"error": "fake photon 429"}, status_code=429)
+    words = [w for w in q.lower().split() if w not in ("station", "metro")]
+    feats = []
+    for p in PHOTON_PLACES:
+        hay = " ".join(str(p.get(k) or "") for k in ("name", "locality", "district", "city", "county", "state", "country")).lower()
+        if words and all(w in hay for w in words):
+            props = {k: v for k, v in p.items() if k != "coords"}
+            feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": p["coords"]}, "properties": props})
+    return {"type": "FeatureCollection", "features": feats[:limit]}

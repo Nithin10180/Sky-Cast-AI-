@@ -41,7 +41,7 @@ os.environ["no_proxy"] = os.environ["NO_PROXY"]
 os.environ.update({
     "OPEN_METEO_FORECAST_URL": f"{BASE}/v1/forecast", "OPEN_METEO_ARCHIVE_URL": f"{BASE}/v1/archive",
     "OPEN_METEO_GEOCODING_URL": f"{BASE}/v1/search", "OPEN_METEO_AIR_QUALITY_URL": f"{BASE}/v1/air-quality",
-    "MET_NO_FORECAST_URL": f"{BASE}/metno",
+    "PHOTON_URL": f"{BASE}/photon", "MET_NO_FORECAST_URL": f"{BASE}/metno",
     "NOMINATIM_URL": f"{BASE}/reverse", "NOMINATIM_CONTACT": "tests@example.invalid",
     "HTTP_BACKOFF_S": "0.01", "HTTP_RETRIES": "1", "DATABASE_URL": f"sqlite:///{TMP / 'test.db'}",
     "DATA_DIR": str(TMP / "data"), "ARTIFACTS_DIR": str(ARTIFACTS), "ENVIRONMENT": "test", "RATE_LIMIT_PER_MIN": "100000",
@@ -110,6 +110,7 @@ def _isolate(request):
 
     for mod in (weather_service, air_quality_service, geocoding_service):
         mod._cache = None
+    weather_service._ml_cache = None
     http.reset_cooldowns()
     ratelimit.reset()
     set_scene(code=2)

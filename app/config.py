@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     open_meteo_archive_url: str = "https://archive-api.open-meteo.com/v1/archive"
     open_meteo_geocoding_url: str = "https://geocoding-api.open-meteo.com/v1/search"
     open_meteo_air_quality_url: str = "https://air-quality-api.open-meteo.com/v1/air-quality"
+    photon_url: str = "https://photon.komoot.io/api/"
     nominatim_url: str = "https://nominatim.openstreetmap.org/reverse"
     met_no_forecast_url: str = "https://api.met.no/weatherapi/locationforecast/2.0/complete"
     # Nominatim policy requires an identifying contact. Reverse geocoding stays off
@@ -78,6 +79,7 @@ class Settings(BaseSettings):
 
     # ---- feature flags ---------------------------------------------------
     enable_tracking: bool = True
+    enable_photon: bool = True
     enable_nominatim: bool = True
     enable_met_no_fallback: bool = True
 

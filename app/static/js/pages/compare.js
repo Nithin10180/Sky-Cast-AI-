@@ -54,9 +54,11 @@ function render() {
   for (const cv of document.querySelectorAll("#cmp-results canvas")) destroyChart(cv);
   const temps = list.filter((c) => isNum(c.temperature_c)), hot = temps.length ? temps.reduce((a, b) => (b.temperature_c > a.temperature_c ? b : a)) : null, cold = temps.length ? temps.reduce((a, b) => (b.temperature_c < a.temperature_c ? b : a)) : null;
   const mlHead = list.find((c) => c.ml && c.ml.available), mlTitle = mlHead ? `${mlHead.ml.horizon_h === 1 ? "1 hour" : `${mlHead.ml.horizon_h} hours`} ahead` : `${$("#cmp-horizon").value} hours ahead`;
+  const m = last.meta || {};
+  const srcBadge = m.fallback ? `<span class="badge warn">MET Norway fallback</span>` : `<span class="badge provider">Open-Meteo</span>`;
   setHtml($("#cmp-results"), `<div class="stack">
     ${hot && cold && hot !== cold ? `<p class="small muted">Warmest right now: <b>${esc(hot.name)}</b> at ${fmtTempUnit(hot.temperature_c, 1)}. Coolest: <b>${esc(cold.name)}</b> at ${fmtTempUnit(cold.temperature_c, 1)}.</p>` : ""}
-    <section class="glass" aria-labelledby="h-cmp-t"><div class="panel-head"><h2 id="h-cmp-t">Side by side</h2><span class="sub">Each city in its own local time</span></div>
+    <section class="glass" aria-labelledby="h-cmp-t"><div class="panel-head"><h2 id="h-cmp-t">Side by side</h2><div class="row">${srcBadge}<span class="sub">Each city in its own local time</span></div></div>
       <div class="table-wrap"><table class="data cmp-table"><caption class="visually-hidden">Weather comparison between the chosen cities</caption>
         <thead><tr><th class="left" scope="col"><span class="visually-hidden">Measure</span></th>${list.map((c) => `<th scope="col">${esc(c.name)}</th>`).join("")}</tr></thead><tbody>
         ${ROWS.map(([name, fn]) => `<tr><th scope="row">${esc(name)}</th>${list.map((c) => `<td>${fn(c)}</td>`).join("")}</tr>`).join("")}

@@ -46,6 +46,7 @@ HIST_VARS = ["temperature_2m", "relative_humidity_2m", "precipitation", "wind_sp
              "cloud_cover"]
 
 _cache: TTLCache | None = None
+_ml_cache: TTLCache | None = None
 
 
 def cache() -> TTLCache:
@@ -56,9 +57,19 @@ def cache() -> TTLCache:
     return _cache
 
 
+def ml_cache() -> TTLCache:
+    """Dedicated small cache for the 5 ML cities' UTC history so global searches never evict them."""
+    global _ml_cache
+    if _ml_cache is None:
+        s = get_settings()
+        _ml_cache = TTLCache(12, s.cache_stale_ttl_s)
+    return _ml_cache
+
+
 def reset_cache() -> None:
-    global _cache
+    global _cache, _ml_cache
     _cache = None
+    _ml_cache = None
 
 
 def _key(lat: float, lon: float) -> tuple[float, float]:
@@ -347,13 +358,13 @@ async def get_ml_history(lat: float, lon: float, *, refresh: bool = False) -> tu
         raw = await get_json(
             s.open_meteo_forecast_url,
             {"latitude": la, "longitude": lo, "timezone": "GMT", "hourly": ",".join(ML_VARS), "past_days": ML_PAST_DAYS,
-             "forecast_days": 3, "wind_speed_unit": "kmh", "temperature_unit": "celsius", "precipitation_unit": "mm"},
+             "forecast_days": 2, "wind_speed_unit": "kmh", "temperature_unit": "celsius", "precipitation_unit": "mm"},
             provider=PROVIDER)
         df = hourly_to_frame_keep_future(raw, ML_VARS)
         return df
 
-    return await cache().fetch(("mlhist", la, lo), s.cache_ttl_ml_history_s, factory,
-                               refresh_after_s=REFRESH_MIN_AGE_S if refresh else None)
+    return await ml_cache().fetch(("mlhist", la, lo), s.cache_ttl_ml_history_s, factory,
+                                  refresh_after_s=REFRESH_MIN_AGE_S if refresh else None)
 
 
 def hourly_to_frame_keep_future(raw: Any, variables: list[str]) -> pd.DataFrame:

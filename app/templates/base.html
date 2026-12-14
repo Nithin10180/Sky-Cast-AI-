@@ -104,7 +104,7 @@
         <div class="search" id="search-wrap">
           <i data-lucide="search" class="icon search-icon"></i>
           <input id="global-search" type="search" role="combobox" aria-expanded="false" aria-controls="global-suggest" aria-autocomplete="list"
-                 placeholder="Search city, e.g. Kurnool, London" autocomplete="off" spellcheck="false" maxlength="80" aria-label="Search for a city">
+                 placeholder="Search city, suburb, station, or village…" autocomplete="off" spellcheck="false" maxlength="80" aria-label="Search locations worldwide">
           <button class="btn ghost btn-icon small clear" id="search-clear" type="button" aria-label="Clear search" hidden><i data-lucide="x" class="icon"></i></button>
           <div class="suggest" id="global-suggest" role="listbox" hidden></div>
         </div>
@@ -179,6 +179,27 @@
     </div>
   </div>
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <div class="modal-scrim" id="geo-help-modal" role="dialog" aria-modal="true" aria-labelledby="geo-help-title" hidden>
+    <div class="modal-card glass">
+      <div class="row between" style="align-items:flex-start;gap:12px">
+        <div>
+          <h2 id="geo-help-title" style="margin:0;font-size:var(--fs-lg)">Location access is blocked</h2>
+          <p class="small muted" style="margin-top:6px">Your browser denied or blocked location permission for this site. Your current dashboard location has been preserved.</p>
+        </div>
+        <button class="btn ghost btn-icon small" id="geo-close-btn" type="button" aria-label="Close location help"><i data-lucide="x" class="icon"></i></button>
+      </div>
+      <ul class="split-list small muted" style="margin:14px 0 18px">
+        <li><b>Desktop (Chrome / Edge / Firefox):</b> Click the lock or site-settings icon in the address bar, set <b>Location</b> to <b>Allow</b>, then retry.</li>
+        <li><b>Android (Chrome):</b> Open site settings from the address-bar icon &rarr; <b>Permissions</b> &rarr; <b>Location</b> &rarr; <b>Allow</b>.</li>
+        <li><b>iPhone / iPad (Safari):</b> Check <b>Settings &rarr; Privacy &amp; Security &rarr; Location Services</b> and allow Safari websites (or tap <code>aA</code> &rarr; <b>Website Settings</b>).</li>
+      </ul>
+      <div class="row" style="justify-content:flex-end">
+        <button class="btn ghost" id="geo-dismiss-btn" type="button">Continue without location</button>
+        <button class="btn primary" id="geo-retry-btn" type="button"><i data-lucide="locate-fixed" class="icon"></i>Retry Location</button>
+      </div>
+    </div>
+  </div>
 
   <div class="immersive-stage" id="immersive-stage" role="dialog" aria-modal="true" aria-label="Immersive Weather Mode" hidden>
     <div class="immersive-top">

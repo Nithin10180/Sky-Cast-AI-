@@ -51,6 +51,7 @@ export async function boot(load, { needsLocation = true, providesScene = false }
   onLightning(() => triggerThunder());
   setupAudioControls();
   setupImmersiveOverlay();
+  setupGeoHelpModal(() => $("#locate-btn")?.click());
   if (els.previewExit) {
     els.previewExit.addEventListener("click", () => {
       setPreviewScene(null);
@@ -216,7 +217,41 @@ function syncUnitButtons() {
 }
 
 export function reportGeoError(e) {
+  if (e instanceof GeoError && e.code === "denied" && $("#geo-help-modal")) {
+    openGeoHelpModal();
+    return;
+  }
   toast(e instanceof GeoError ? e.message : GEO_MESSAGES.unavailable, "warn", 8000);
+}
+
+function openGeoHelpModal() {
+  const m = $("#geo-help-modal");
+  if (!m) return;
+  m.hidden = false;
+  $("#geo-retry-btn")?.focus();
+}
+
+function closeGeoHelpModal() {
+  const m = $("#geo-help-modal");
+  if (!m || m.hidden) return;
+  m.hidden = true;
+}
+
+function setupGeoHelpModal(onRetry) {
+  const m = $("#geo-help-modal");
+  if (!m) return;
+  $("#geo-dismiss-btn")?.addEventListener("click", closeGeoHelpModal);
+  $("#geo-close-btn")?.addEventListener("click", closeGeoHelpModal);
+  $("#geo-retry-btn")?.addEventListener("click", () => {
+    closeGeoHelpModal();
+    onRetry?.();
+  });
+  m.addEventListener("click", (e) => {
+    if (e.target === m) closeGeoHelpModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !m.hidden) closeGeoHelpModal();
+  });
 }
 
 function setupNavigation() {

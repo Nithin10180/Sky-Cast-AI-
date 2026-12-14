@@ -259,12 +259,18 @@ def test_open_meteo_quota_triggers_cooldown_and_metno_fallback(client, scene, up
     counts = httpx.get(f"{upstream}/__counts", timeout=5).json()
     assert counts["forecast"] == 1, f"host cooldown should stop repeated 429 probes to Open-Meteo, got {counts}"
 
+    cmp = client.post("/api/compare", json={"cities": [{"name": "Bengaluru", "latitude": 12.97, "longitude": 77.59}, {"name": "London", "latitude": 51.51, "longitude": -0.13}], "include_ml": False})
+    assert cmp.status_code == 200 and cmp.json()["meta"]["fallback"] is True and "MET Norway" in cmp.json()["meta"]["attribution"]
+
 
 def test_metno_symbol_mapping_and_unavailable_fields_stay_honest():
-    from app.services.metno_service import parse_metno_bundle, symbol_to_wmo
+    from app.services.metno_service import _solar_times, parse_metno_bundle, symbol_to_wmo
     assert symbol_to_wmo("clearsky_day") == (0, 1)
     assert symbol_to_wmo("heavyrainshowers_night") == (82, 0)
     assert symbol_to_wmo("rainandthunder") == (95, None)
+    sr, ss, dl = _solar_times(12.97, 77.59, "2026-12-14", 19800)
+    assert sr and ss and "T06:" in sr and "T17:" in ss and 39000 < dl < 43000
+    assert _solar_times(78.22, 15.65, "2026-12-21", 3600) == (None, None, 0)  # polar night
     sample = {
         "geometry": {"coordinates": [77.59, 12.97, 900]},
         "properties": {"timeseries": [{
@@ -274,7 +280,8 @@ def test_metno_symbol_mapping_and_unavailable_fields_stay_honest():
     }
     b = parse_metno_bundle(sample, 12.97, 77.59)
     assert b["current"]["wind_speed_10m"] == 10.8
-    assert b["hourly"]["visibility"][0] is None and b["daily"]["sunrise"][0] is None
+    assert b["hourly"]["visibility"][0] is None and b["daily"]["sunrise"][0] is not None and b["daily"]["sunset"][0] is not None
+    assert 39000 < b["daily"]["daylight_duration"][0] < 43000
 
 
 def test_reverse_geocode_uses_locality_precision_and_zoom(client, upstream):
@@ -331,3 +338,57 @@ def test_parse_reverse_extracts_suburbs_villages_international_and_hides_address
 
     coarse = _parse_reverse({"address": {"suburb": "Bommanahalli", "city": "Bengaluru", "state_district": "Bengaluru Urban", "state": "Karnataka", "country": "India"}}, approximate=True)
     assert coarse["city"] == "Bengaluru" and coarse["approximate"] is True and coarse["label"] == "Bengaluru, Karnataka, India"
+
+
+def test_hybrid_worldwide_search_suburbs_stations_villages_typos_and_resilience(client, scene):
+    for q, expected in [
+        ("Bommanahalli", "Bommanahalli"),
+        ("Central Silk Board", "Central Silk Board"),
+        ("Chennai Central Metro Station", "Central Metro"),
+        ("Devasugur", "Devasuguru"),
+        ("Velachery", "Velachery"),
+        ("Madhapur", "Madhapur"),
+        ("Brooklyn", "Brooklyn"),
+        ("Shibuya", "Shibuya"),
+        ("Camden Town", "Camden Town"),
+    ]:
+        r = client.get("/api/location/search", params={"q": q, "lat": 12.97, "lon": 77.59})
+        assert r.status_code == 200, (q, r.text)
+        res = r.json()["results"]
+        assert res and any(expected.lower() in item["name"].lower() for item in res), (q, res)
+        assert all("Tyre Service" not in item["name"] for item in res)
+
+    # Typo recovery ("Bengalore" excludes commercial Tyre Service shop and recovers Bengaluru)
+    typo = client.get("/api/location/search", params={"q": "Bengalore"})
+    assert typo.status_code == 200 and any(x["name"] == "Bengaluru" for x in typo.json()["results"])
+    assert all("Tyre Service" not in x["name"] for x in typo.json()["results"])
+
+    # Unicode place names with combining marks pass query validation cleanly
+    from app.services.geocoding_service import sanitize_query
+    assert sanitize_query("बेंगलुरु") == "बेंगलुरु"
+
+    # Global search works even with India bias coordinates supplied
+    intl = client.get("/api/location/search", params={"q": "Brooklyn", "lat": 12.9, "lon": 77.6})
+    assert intl.status_code == 200 and intl.json()["results"][0]["country"] == "United States"
+
+    # If Photon hits 429 cooldown while Open-Meteo works, search continues cleanly (and vice versa)
+    try:
+        scene(quota=True)
+        r_om_only = client.get("/api/location/search", params={"q": "Kurnool"})
+        assert r_om_only.status_code == 200 and r_om_only.json()["results"][0]["name"] == "Kurnool"
+    finally:
+        scene(quota=False)
+
+
+def test_worldwide_timezone_fallback_covers_dst_fractional_and_dateline():
+    from app.services.metno_service import resolve_timezone
+    assert resolve_timezone(27.72, 85.32).key == "Asia/Kathmandu"
+    assert resolve_timezone(12.97, 77.59).key == "Asia/Kolkata"
+    assert resolve_timezone(35.69, 139.69).key == "Asia/Tokyo"
+    assert resolve_timezone(40.71, -74.01).key == "America/New_York"
+    assert resolve_timezone(51.51, -0.13).key == "Europe/London"
+    assert resolve_timezone(-34.93, 138.60).key == "Australia/Adelaide"
+    assert resolve_timezone(-36.85, 174.76).key == "Pacific/Auckland"
+    assert resolve_timezone(-33.87, 151.21).key == "Australia/Sydney"
+    assert resolve_timezone(-23.55, -46.63).key == "America/Sao_Paulo"
+    assert resolve_timezone(0.0, -150.0).key.startswith("Etc/GMT")

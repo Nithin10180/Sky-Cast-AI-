@@ -2,13 +2,15 @@
 
 Used ONLY when Open-Meteo is quota-exhausted (HTTP 429) or unreachable and no cached Open-Meteo
 copy exists. Obeys MET Norway's Terms of Service: descriptive identifying User-Agent, 30-minute
-cache lifetime, bounded concurrency, CC BY 4.0 attribution, and zero fabricated fields (values
-not provided by Locationforecast stay None so the UI displays Unavailable honestly).
+cache lifetime, bounded concurrency, CC BY 4.0 attribution, and zero fabricated weather fields
+(fields not provided by Locationforecast stay None; astronomical sunrise/sunset/daylight are
+computed deterministically from latitude, longitude, and calendar date).
 """
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+import math
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -62,8 +64,52 @@ def symbol_to_wmo(symbol: str | None) -> tuple[int | None, int | None]:
     return _SYMBOL_PREFIX_TO_WMO.get(base, 3), is_day
 
 
+_WORLD_TZ_BOXES: tuple[tuple[float, float, float, float, str], ...] = (
+    # Specific fractional / island / regional boxes before broader continental zones
+    (26.3, 30.5, 80.0, 88.3, "Asia/Kathmandu"),            # Nepal (+05:45)
+    (5.8, 9.9, 79.5, 81.9, "Asia/Colombo"),                # Sri Lanka (+05:30)
+    (6.5, 37.5, 68.0, 97.5, "Asia/Kolkata"),               # India (+05:30)
+    (20.5, 26.7, 88.0, 92.8, "Asia/Dhaka"),                # Bangladesh (+06:00)
+    (23.6, 37.1, 60.8, 77.5, "Asia/Karachi"),              # Pakistan (+05:00)
+    (25.0, 39.8, 44.0, 63.3, "Asia/Tehran"),               # Iran (+03:30)
+    (22.5, 26.4, 51.4, 56.5, "Asia/Dubai"),                # UAE (+04:00)
+    (16.0, 32.5, 34.5, 55.7, "Asia/Riyadh"),               # Saudi Arabia / Gulf (+03:00)
+    (1.1, 7.4, 99.6, 119.3, "Asia/Singapore"),             # Singapore / Malaysia (+08:00)
+    (-11.0, 6.0, 95.0, 118.0, "Asia/Jakarta"),             # Western Indonesia (+07:00)
+    (5.5, 23.5, 97.3, 109.5, "Asia/Bangkok"),              # Thailand / Vietnam (+07:00)
+    (4.5, 21.1, 116.5, 127.0, "Asia/Manila"),              # Philippines (+08:00)
+    (21.8, 25.4, 119.9, 122.1, "Asia/Taipei"),             # Taiwan (+08:00)
+    (33.0, 38.7, 124.5, 131.0, "Asia/Seoul"),              # South Korea (+09:00)
+    (24.0, 46.0, 122.5, 146.5, "Asia/Tokyo"),              # Japan (+09:00)
+    (18.0, 53.6, 73.5, 135.1, "Asia/Shanghai"),            # China (+08:00)
+    (-38.1, -26.0, 129.0, 141.0, "Australia/Adelaide"),    # South Australia (+09:30/+10:30 DST)
+    (-26.0, -10.8, 129.0, 138.0, "Australia/Darwin"),      # Northern Territory (+09:30)
+    (-35.2, -13.5, 112.9, 129.0, "Australia/Perth"),       # Western Australia (+08:00)
+    (-29.0, -10.0, 138.0, 154.0, "Australia/Brisbane"),    # Queensland (+10:00)
+    (-43.8, -28.0, 140.9, 154.0, "Australia/Sydney"),      # NSW / VIC / TAS (+10:00/+11:00)
+    (-47.5, -34.0, 166.0, 179.0, "Pacific/Auckland"),      # New Zealand (+12:00/+13:00 DST)
+    (46.5, 51.8, -59.5, -52.5, "America/St_Johns"),        # Newfoundland (-03:30/-02:30 DST)
+    (18.8, 22.3, -160.5, -154.7, "Pacific/Honolulu"),      # Hawaii (-10:00)
+    (51.0, 71.5, -170.0, -130.0, "America/Anchorage"),     # Alaska
+    (24.0, 62.0, -130.0, -114.0, "America/Los_Angeles"),   # North America Pacific
+    (24.0, 62.0, -114.0, -102.0, "America/Denver"),        # North America Mountain
+    (14.5, 62.0, -102.0, -85.0, "America/Chicago"),        # North America Central
+    (18.0, 62.0, -85.0, -60.0, "America/New_York"),        # North America Eastern
+    (-35.0, 5.5, -74.0, -34.0, "America/Sao_Paulo"),       # Brazil
+    (-55.5, -21.5, -74.0, -53.5, "America/Argentina/Buenos_Aires"),
+    (-12.5, 12.6, -81.5, -66.8, "America/Bogota"),         # Colombia / Peru / Ecuador
+    (49.5, 61.0, -11.0, 2.0, "Europe/London"),             # UK & Ireland
+    (35.0, 71.5, -10.0, 20.0, "Europe/Berlin"),            # Western / Central Europe DST
+    (34.5, 71.5, 20.0, 41.0, "Europe/Athens"),             # Eastern Europe / Turkey DST
+    (22.0, 32.0, 24.5, 37.0, "Africa/Cairo"),              # Egypt
+    (-5.0, 5.5, 33.5, 42.0, "Africa/Nairobi"),             # East Africa
+    (-35.0, -22.0, 16.0, 33.0, "Africa/Johannesburg"),     # South Africa
+    (4.0, 14.0, -17.5, 15.0, "Africa/Lagos"),              # West Africa
+)
+
+
 def resolve_timezone(lat: float, lon: float, tz_hint: str | None = None) -> ZoneInfo:
-    """Resolve an exact IANA timezone without external calls (valid caller hint -> nearby configured city -> UTC)."""
+    """Resolve an exact IANA timezone without external calls (hint -> configured city -> global boxes -> longitudinal offset)."""
     if tz_hint:
         try:
             return ZoneInfo(tz_hint.strip())
@@ -75,7 +121,19 @@ def resolve_timezone(lat: float, lon: float, tz_hint: str | None = None) -> Zone
             return ZoneInfo(city.timezone)
         except (ZoneInfoNotFoundError, ValueError):
             pass
-    return ZoneInfo("UTC")
+    for lat_min, lat_max, lon_min, lon_max, zone_name in _WORLD_TZ_BOXES:
+        if lat_min <= lat <= lat_max and lon_min <= lon <= lon_max:
+            try:
+                return ZoneInfo(zone_name)
+            except (ZoneInfoNotFoundError, ValueError):
+                pass
+    # Note POSIX Etc/GMT sign convention is inverted relative to UTC (UTC+2 == Etc/GMT-2).
+    solar_h = max(-12, min(12, round(float(lon) / 15.0)))
+    zone = "UTC" if solar_h == 0 else (f"Etc/GMT-{solar_h}" if solar_h > 0 else f"Etc/GMT+{-solar_h}")
+    try:
+        return ZoneInfo(zone)
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
 
 
 def _utc_dt(iso: str | None) -> datetime | None:
@@ -95,6 +153,50 @@ def _kmh(ms: Any) -> float | None:
         return round(float(ms) * 3.6, 1)
     except (TypeError, ValueError):
         return None
+
+
+def _solar_times(lat: float, lon: float, day_iso: str, offset_s: int) -> tuple[str | None, str | None, int | None]:
+    """Compute local sunrise, sunset ('YYYY-MM-DDTHH:MM') and daylight seconds via NOAA solar equations."""
+    try:
+        d = date.fromisoformat(day_iso)
+    except ValueError:
+        return None, None, None
+    doy = d.timetuple().tm_yday
+    gamma = (2.0 * math.pi / 365.0) * (doy - 1)
+    eqtime = 229.18 * (
+        0.000075
+        + 0.001868 * math.cos(gamma)
+        - 0.032077 * math.sin(gamma)
+        - 0.014615 * math.cos(2.0 * gamma)
+        - 0.040849 * math.sin(2.0 * gamma)
+    )
+    decl = (
+        0.006918
+        - 0.399912 * math.cos(gamma)
+        + 0.070257 * math.sin(gamma)
+        - 0.006758 * math.cos(2.0 * gamma)
+        + 0.000907 * math.sin(2.0 * gamma)
+        - 0.002697 * math.cos(3.0 * gamma)
+        + 0.00148 * math.sin(3.0 * gamma)
+    )
+    lat_rad = math.radians(max(-89.9, min(89.9, float(lat))))
+    denom = math.cos(lat_rad) * math.cos(decl)
+    if abs(denom) < 1e-9:
+        return (None, None, 86400) if (lat * decl > 0) else (None, None, 0)
+    cos_ha = (math.cos(math.radians(90.833)) / denom) - math.tan(lat_rad) * math.tan(decl)
+    if cos_ha > 1.0:
+        return None, None, 0  # polar night
+    if cos_ha < -1.0:
+        return None, None, 86400  # polar day
+    ha_deg = math.degrees(math.acos(cos_ha))
+    sunrise_utc_m = 720.0 - 4.0 * (float(lon) + ha_deg) - eqtime
+    sunset_utc_m = 720.0 - 4.0 * (float(lon) - ha_deg) - eqtime
+    day_start = datetime(d.year, d.month, d.day)
+    tz_min = offset_s / 60.0
+    sr_dt = day_start + timedelta(minutes=sunrise_utc_m + tz_min)
+    ss_dt = day_start + timedelta(minutes=sunset_utc_m + tz_min)
+    daylight_s = max(0, min(86400, round((sunset_utc_m - sunrise_utc_m) * 60.0)))
+    return sr_dt.strftime("%Y-%m-%dT%H:%M"), ss_dt.strftime("%Y-%m-%dT%H:%M"), daylight_s
 
 
 async def fetch_metno_raw(lat: float, lon: float) -> dict:
@@ -234,14 +336,18 @@ def parse_metno_bundle(raw: dict, lat: float, lon: float, *, tz_hint: str | None
     }
 
     day_keys = sorted(day_buckets)[:7]
+    solar = [_solar_times(lat, lon, d, offset_s) for d in day_keys]
+    if day_hint0 is None and solar and solar[0][0] and solar[0][1]:
+        now_key = first_local.strftime("%Y-%m-%dT%H:%M")
+        current["is_day"] = 1 if solar[0][0] <= now_key < solar[0][1] else 0
     daily = {
         "time": day_keys,
         "weather_code": [max(day_buckets[d]["wmos"]) if day_buckets[d]["wmos"] else None for d in day_keys],
         "temperature_2m_max": [round(max(day_buckets[d]["temps"]), 1) if day_buckets[d]["temps"] else None for d in day_keys],
         "temperature_2m_min": [round(min(day_buckets[d]["temps"]), 1) if day_buckets[d]["temps"] else None for d in day_keys],
-        "sunrise": [None for _ in day_keys],
-        "sunset": [None for _ in day_keys],
-        "daylight_duration": [None for _ in day_keys],
+        "sunrise": [s[0] for s in solar],
+        "sunset": [s[1] for s in solar],
+        "daylight_duration": [s[2] for s in solar],
         "uv_index_max": [round(max(day_buckets[d]["uv"]), 1) if day_buckets[d]["uv"] else None for d in day_keys],
         "precipitation_sum": [round(sum(day_buckets[d]["precip"]), 1) if day_buckets[d]["precip"] else None for d in day_keys],
         "precipitation_probability_max": [round(max(day_buckets[d]["probs"]), 0) if day_buckets[d]["probs"] else None for d in day_keys],

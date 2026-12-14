@@ -113,7 +113,7 @@ async def predict(req: PredictRequest) -> dict:
              dependencies=[Depends(limit_predict)])
 async def compare(req: CompareRequest) -> dict:
     coords = [(c.latitude, c.longitude) for c in req.cities]
-    snaps, _ = await ws.get_snapshots(coords)
+    snaps, wmeta = await ws.get_snapshots(coords)
     try:
         airs, _ = await aq.get_air_quality_multi(coords)
     except AppError:
@@ -138,7 +138,15 @@ async def compare(req: CompareRequest) -> dict:
                        "aqi": None if air is None else {"us_aqi": air["us_aqi"], "category": air["category"], "color": air["color"],
                                                           "pm2_5": next((p["value"] for p in air["pollutants"] if p["key"] == "pm2_5"), None)},
                        "ml": ml})
-    return {"cities": cities, "note": "Local times are each city's own timezone. AQI values are CAMS model estimates (US AQI)."}
+    is_fb = bool(wmeta.stale_reason and "MET Norway" in wmeta.stale_reason)
+    meta_bundle = {
+        "_fallback": is_fb,
+        "_source": "MET Norway Locationforecast 2.0 (free fallback; Open-Meteo quota paused)" if is_fb else "Open-Meteo forecast API",
+        "_attribution": "Weather forecast data by MET Norway (CC BY 4.0)" if is_fb else "Weather data by Open-Meteo.com (CC BY 4.0)",
+    }
+    note_prefix = "Weather snapshots via MET Norway (CC BY 4.0 fallback while Open-Meteo quota is paused). " if is_fb else ""
+    return {"cities": cities, "meta": ws._meta(wmeta, None, meta_bundle),
+            "note": f"{note_prefix}Local times are each city's own timezone. AQI values are CAMS model estimates (US AQI)."}
 
 
 @router.get("/predictions/history", summary="Stored ML predictions with verification status")
