@@ -6,6 +6,7 @@
  * and paints a single clean static atmospheric frame in reduced-motion mode.
  */
 import { motionAllowed, on, resolvedTheme, state } from "./store.js";
+import { clamp, computeAtmosphereState, lerp, rgbCss } from "./atmosphere.js";
 
 const VALID_DOM_SCENES = new Set([
   "sunny",
@@ -21,18 +22,23 @@ const VALID_DOM_SCENES = new Set([
   "clear-night",
 ]);
 
+// Purely visual atmospheric preview defaults — never introduce sample temperatures into live data.
 export const PREVIEW_DEFAULTS = {
-  sunny: { scene: "sunny", cloud_cover_pct: 12, precipitation_mm: 0, wind_speed_kmh: 9, wind_direction_deg: 235, weather: { code: 0, description: "Clear sky" } },
-  "partly-cloudy": { scene: "partly-cloudy", cloud_cover_pct: 52, precipitation_mm: 0, wind_speed_kmh: 14, wind_direction_deg: 245, weather: { code: 2, description: "Partly cloudy" } },
-  cloudy: { scene: "cloudy", cloud_cover_pct: 94, precipitation_mm: 0, wind_speed_kmh: 18, wind_direction_deg: 255, weather: { code: 3, description: "Overcast" } },
-  drizzle: { scene: "rain", subScene: "drizzle", cloud_cover_pct: 88, precipitation_mm: 0.4, wind_speed_kmh: 13, wind_direction_deg: 230, weather: { code: 53, description: "Moderate drizzle" } },
-  "heavy-rain": { scene: "rain", subScene: "heavy-rain", cloud_cover_pct: 98, precipitation_mm: 7.5, wind_speed_kmh: 28, wind_direction_deg: 220, weather: { code: 65, description: "Heavy rain" } },
-  thunderstorm: { scene: "thunderstorm", cloud_cover_pct: 99, precipitation_mm: 11.2, wind_speed_kmh: 36, wind_direction_deg: 215, weather: { code: 95, description: "Thunderstorm" } },
-  "clear-night": { scene: "clear-night", cloud_cover_pct: 10, precipitation_mm: 0, wind_speed_kmh: 7, wind_direction_deg: 200, weather: { code: 0, description: "Clear night" } },
-  snow: { scene: "snow", cloud_cover_pct: 86, precipitation_mm: 2.2, wind_speed_kmh: 19, wind_direction_deg: 310, weather: { code: 73, description: "Moderate snow" } },
-  fog: { scene: "fog", cloud_cover_pct: 90, precipitation_mm: 0, wind_speed_kmh: 6, wind_direction_deg: 180, weather: { code: 45, description: "Fog" } },
-  sunrise: { scene: "sunrise", cloud_cover_pct: 24, precipitation_mm: 0, wind_speed_kmh: 8, wind_direction_deg: 115, weather: { code: 1, description: "Mainly clear" } },
-  sunset: { scene: "sunset", cloud_cover_pct: 32, precipitation_mm: 0, wind_speed_kmh: 11, wind_direction_deg: 265, weather: { code: 1, description: "Mainly clear" } },
+  morning: { scene: "morning", simulatedMinutes: 485, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 18, precipitation_mm: 0, wind_speed_kmh: 9, wind_direction_deg: 210, weather: { code: 1, description: "Morning sunlight" } },
+  sunny: { scene: "sunny", simulatedMinutes: 730, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 12, precipitation_mm: 0, wind_speed_kmh: 9, wind_direction_deg: 235, weather: { code: 0, description: "Clear sky (Midday)" } },
+  afternoon: { scene: "afternoon", simulatedMinutes: 925, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 16, precipitation_mm: 0, wind_speed_kmh: 12, wind_direction_deg: 245, weather: { code: 0, description: "Warm afternoon" } },
+  "golden-hour": { scene: "golden-hour", simulatedMinutes: 1052, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 22, precipitation_mm: 0, wind_speed_kmh: 10, wind_direction_deg: 255, weather: { code: 1, description: "Golden hour" } },
+  "partly-cloudy": { scene: "partly-cloudy", simulatedMinutes: 790, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 52, precipitation_mm: 0, wind_speed_kmh: 14, wind_direction_deg: 245, weather: { code: 2, description: "Partly cloudy" } },
+  cloudy: { scene: "cloudy", simulatedMinutes: 810, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 94, precipitation_mm: 0, wind_speed_kmh: 18, wind_direction_deg: 255, weather: { code: 3, description: "Overcast" } },
+  drizzle: { scene: "rain", subScene: "drizzle", simulatedMinutes: 860, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 88, precipitation_mm: 0.4, wind_speed_kmh: 13, wind_direction_deg: 230, weather: { code: 53, description: "Moderate drizzle" } },
+  "heavy-rain": { scene: "rain", subScene: "heavy-rain", simulatedMinutes: 900, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 98, precipitation_mm: 7.5, wind_speed_kmh: 28, wind_direction_deg: 220, weather: { code: 65, description: "Heavy rain" } },
+  thunderstorm: { scene: "thunderstorm", simulatedMinutes: 1010, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 99, precipitation_mm: 11.2, wind_speed_kmh: 36, wind_direction_deg: 215, weather: { code: 95, description: "Thunderstorm" } },
+  twilight: { scene: "twilight", simulatedMinutes: 1126, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 16, precipitation_mm: 0, wind_speed_kmh: 8, wind_direction_deg: 225, weather: { code: 0, description: "Civil twilight & Blue hour" } },
+  "clear-night": { scene: "clear-night", simulatedMinutes: 1360, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 10, precipitation_mm: 0, wind_speed_kmh: 7, wind_direction_deg: 200, weather: { code: 0, description: "Clear night" } },
+  snow: { scene: "snow", simulatedMinutes: 660, sunrise: "2026-12-14T07:40", sunset: "2026-12-14T16:20", cloud_cover_pct: 86, precipitation_mm: 2.2, wind_speed_kmh: 19, wind_direction_deg: 310, weather: { code: 73, description: "Moderate snow" } },
+  fog: { scene: "fog", simulatedMinutes: 420, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 90, precipitation_mm: 0, wind_speed_kmh: 6, wind_direction_deg: 180, weather: { code: 45, description: "Fog" } },
+  sunrise: { scene: "sunrise", simulatedMinutes: 382, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 24, precipitation_mm: 0, wind_speed_kmh: 8, wind_direction_deg: 115, weather: { code: 1, description: "Sunrise" } },
+  sunset: { scene: "sunset", simulatedMinutes: 1090, sunrise: "2026-12-14T06:15", sunset: "2026-12-14T18:15", cloud_cover_pct: 28, precipitation_mm: 0, wind_speed_kmh: 11, wind_direction_deg: 265, weather: { code: 1, description: "Sunset" } },
 };
 
 const lightningListeners = new Set();
@@ -47,6 +53,9 @@ let rawScene = "clear-night";
 let domScene = "clear-night";
 let subScene = "clear-night";
 let weatherMeta = {};
+let atmos = computeAtmosphereState("clear-night", {}, "dark");
+
+export const getAtmospherePhase = () => atmos.phaseId;
 
 let raf = 0;
 let lastFrameMs = 0;
@@ -64,7 +73,11 @@ const sprites = {
   rayPulse: null,
   cirrusBright: [],
   cirrusWarm: [],
+  cirrusGold: [],
   cumulusLight: [],
+  cumulusGold: [],
+  cumulusOvercastDay: [],
+  cumulusRainDay: [],
   cumulusStorm: [],
 };
 
@@ -79,7 +92,6 @@ let snowFlakes = [];
 let fogBands = [];
 
 const rand = (min, max) => min + Math.random() * (max - min);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function intensityScale() {
   const lvl = state.weatherFx?.intensity || "high";
@@ -119,6 +131,12 @@ function resolveSceneIds(scene, details = {}) {
   } else if (key === "heavy-rain") {
     nextDom = "rain";
     nextSub = "heavy-rain";
+  } else if (key === "morning" || key === "afternoon" || key === "golden-hour") {
+    nextDom = "sunny";
+    nextSub = key;
+  } else if (key === "twilight") {
+    nextDom = "clear-night";
+    nextSub = "twilight";
   } else if (key === "clear") {
     nextDom = "sunny";
     nextSub = "sunny";
@@ -252,8 +270,12 @@ function buildOffscreenSprites() {
 
   for (let i = 0; i < 3; i++) {
     sprites.cirrusBright.push(makeCirrus("255,255,255", "225,238,255"));
-    sprites.cirrusWarm.push(makeCirrus("255,235,210", "245,190,175"));
+    sprites.cirrusWarm.push(makeCirrus("255,224,218", "242,168,186"));
+    sprites.cirrusGold.push(makeCirrus("255,240,206", "248,200,148"));
     sprites.cumulusLight.push(makeCumulus("255,255,255", "195,212,235", 1.0));
+    sprites.cumulusGold.push(makeCumulus("255,238,208", "228,182,162", 1.05));
+    sprites.cumulusOvercastDay.push(makeCumulus("224,234,246", "126,146,174", 1.18));
+    sprites.cumulusRainDay.push(makeCumulus("176,192,216", "74,94,124", 1.32));
     sprites.cumulusStorm.push(makeCumulus("132,154,190", "30,44,72", 1.45));
   }
   sprites.ready = true;
@@ -320,16 +342,16 @@ function buildSceneEntities() {
     });
   }
 
-  // Stars (night scenes)
-  if (domScene === "clear-night" || domScene === "partly-cloudy-night") {
-    const starCount = Math.round((domScene === "clear-night" ? 95 : 58) * mobileFactor * scale);
+  // Stars (clear night, partly cloudy night, dawn & twilight transition)
+  if (domScene === "clear-night" || domScene === "partly-cloudy-night" || atmos.starVis > 0.08) {
+    const starCount = Math.round((domScene === "clear-night" ? 105 : 64) * mobileFactor * scale);
     for (let i = 0; i < starCount; i++) {
       stars.push({
         x: Math.random() * width,
         y: Math.random() * height * 0.78,
-        r: rand(0.6, 1.85),
-        base: rand(0.28, 0.92),
-        speed: rand(0.8, 2.4),
+        r: rand(0.55, 1.95),
+        base: rand(0.28, 0.94),
+        speed: rand(0.75, 2.3),
         phase: rand(0, Math.PI * 2),
         warm: i % 7 === 0,
       });
@@ -437,22 +459,29 @@ function buildSceneEntities() {
 
   nextBoltAt = simTime + (domScene === "thunderstorm" ? rand(0.45, 0.78) : rand(3.2, 7.5));
   activeBolt = null;
-  nextMeteorAt = simTime + rand(4.5, 11.0);
+  nextMeteorAt = simTime + rand(6.5, 14.5);
   activeMeteor = null;
 }
 
 function sunPosition() {
-  if (domScene === "sunrise") {
-    return { x: width * 0.84, y: Math.max(132, height * 0.36), scale: 0.94 };
-  }
-  if (domScene === "sunset") {
-    return { x: width * 0.82, y: Math.max(142, height * 0.43), scale: 0.92 };
-  }
   const mobile = width < 640;
+  const minY = mobile ? 114 : 132;
+  if (domScene === "sunrise" || atmos.phaseId === "dawn" || atmos.phaseId === "sunrise") {
+    return { x: width * (mobile ? 0.81 : 0.83), y: Math.max(minY + 40, height * 0.41), scale: 0.96 };
+  }
+  if (domScene === "sunset" || atmos.phaseId === "sunset" || atmos.phaseId === "civil-twilight") {
+    return { x: width * (mobile ? 0.79 : 0.81), y: Math.max(minY + 50, height * 0.45), scale: 0.94 };
+  }
+  if (atmos.phaseId === "golden-hour") {
+    return { x: width * (mobile ? 0.82 : 0.84), y: Math.max(minY + 32, height * 0.34), scale: 0.98 };
+  }
+  const elev = clamp(atmos.solarElevation || 0.7, 0.15, 1.0);
+  const xFrac = lerp(mobile ? 0.82 : 0.84, mobile ? 0.87 : 0.90, elev);
+  const yTarget = lerp(height * 0.31, height * (mobile ? 0.145 : 0.155), elev);
   return {
-    x: width * (mobile ? 0.86 : 0.89),
-    y: Math.max(mobile ? 116 : 138, height * (mobile ? 0.145 : 0.155)),
-    scale: mobile ? 0.88 : 1.06,
+    x: width * xFrac,
+    y: Math.max(minY, yTarget),
+    scale: (mobile ? 0.88 : 1.04) * lerp(0.95, 1.06, elev),
   };
 }
 
@@ -497,51 +526,56 @@ function rayCloudFactor(sx, sy, absAngle) {
 
 function drawSunAndRays(sx, sy, dimScale, occlusion) {
   const isLight = resolvedTheme() === "light";
-  const visibility = clamp(1 - occlusion, 0.18, 1);
+  const visibility = clamp((1 - occlusion) * clamp(atmos.sunVis, 0.12, 1), 0.12, 1);
+  if (visibility < 0.08) return;
   const minDim = Math.min(width, height);
   const maxDim = Math.max(width, height);
-  const golden = domScene === "sunrise" || domScene === "sunset";
+  const warmMix = clamp(atmos.warmClouds, 0, 1);
+  const coreRgb = `${atmos.sunCore[0]},${atmos.sunCore[1]},${atmos.sunCore[2]}`;
+  const haloRgb = `${atmos.sunHalo[0]},${atmos.sunHalo[1]},${atmos.sunHalo[2]}`;
+  const rayTint = `${atmos.rayRgb[0]},${atmos.rayRgb[1]},${atmos.rayRgb[2]}`;
   const atmosPulse = 0.94 + 0.06 * Math.sin(simTime * 0.42) + 0.03 * Math.cos(simTime * 0.27);
 
   ctx.save();
   ctx.globalCompositeOperation = isLight ? "lighter" : "screen";
 
   // Wide atmospheric scattering haze gently shifting over ~15s cycle
-  const hazeR = maxDim * 0.56 * dimScale * (0.97 + 0.04 * Math.sin(simTime * 0.36));
+  const hazeR = maxDim * (0.54 + warmMix * 0.10) * dimScale * (0.97 + 0.04 * Math.sin(simTime * 0.36));
   const gHaze = ctx.createRadialGradient(sx, sy, 0, sx, sy, hazeR);
-  gHaze.addColorStop(0, `rgba(${golden ? "255,214,158" : "255,244,205"}, ${(0.29 * visibility * atmosPulse).toFixed(3)})`);
-  gHaze.addColorStop(0.35, `rgba(${golden ? "255,180,120" : "215,235,255"}, ${(0.14 * visibility * atmosPulse).toFixed(3)})`);
+  gHaze.addColorStop(0, `rgba(${haloRgb}, ${((0.26 + atmos.hazeAlpha * 0.35) * visibility * atmosPulse).toFixed(3)})`);
+  gHaze.addColorStop(0.36, `rgba(${rayTint}, ${(0.14 * visibility * atmosPulse).toFixed(3)})`);
   gHaze.addColorStop(1, "rgba(255,255,255,0)");
   ctx.fillStyle = gHaze;
   ctx.beginPath();
   ctx.arc(sx, sy, hazeR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Golden outer corona
-  const haloR = minDim * 0.25 * dimScale * (0.97 + 0.05 * Math.cos(simTime * 0.52));
+  // Golden/warm outer corona
+  const haloR = minDim * (0.25 + warmMix * 0.04) * dimScale * (0.97 + 0.05 * Math.cos(simTime * 0.52));
   const gHalo = ctx.createRadialGradient(sx, sy, 0, sx, sy, haloR);
-  gHalo.addColorStop(0, `rgba(${golden ? "255,220,160" : "255,248,220"}, ${(0.58 * visibility * atmosPulse).toFixed(3)})`);
-  gHalo.addColorStop(0.35, `rgba(${golden ? "255,188,118" : "255,232,162"}, ${(0.26 * visibility).toFixed(3)})`);
-  gHalo.addColorStop(1, "rgba(255,220,140,0)");
+  gHalo.addColorStop(0, `rgba(${coreRgb}, ${(0.58 * visibility * atmosPulse).toFixed(3)})`);
+  gHalo.addColorStop(0.36, `rgba(${haloRgb}, ${(0.28 * visibility).toFixed(3)})`);
+  gHalo.addColorStop(1, `rgba(${haloRgb}, 0)`);
   ctx.fillStyle = gHalo;
   ctx.beginPath();
   ctx.arc(sx, sy, haloR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Bright stationary white-golden solar core
+  // Bright stationary solar core
   const coreR = minDim * 0.088 * dimScale;
   const gCore = ctx.createRadialGradient(sx, sy, 0, sx, sy, coreR);
   gCore.addColorStop(0, `rgba(255,255,255,${(0.98 * visibility).toFixed(3)})`);
-  gCore.addColorStop(0.28, `rgba(255,252,232,${(0.86 * visibility).toFixed(3)})`);
-  gCore.addColorStop(0.62, `rgba(${golden ? "255,212,140" : "255,238,180"},${(0.40 * visibility).toFixed(3)})`);
-  gCore.addColorStop(1, "rgba(255,236,170,0)");
+  gCore.addColorStop(0.28, `rgba(${coreRgb},${(0.86 * visibility).toFixed(3)})`);
+  gCore.addColorStop(0.62, `rgba(${haloRgb},${(0.40 * visibility).toFixed(3)})`);
+  gCore.addColorStop(1, `rgba(${haloRgb},0)`);
   ctx.fillStyle = gCore;
   ctx.beginPath();
   ctx.arc(sx, sy, coreR, 0, Math.PI * 2);
   ctx.fill();
 
   // Continuous living volumetric diagonal sunlight rays + traveling light streams (8–20s cycles)
-  if (fxFlag("sunRays") && sprites.ray) {
+  const rayStr = clamp(atmos.rayStrength, 0, 1.25);
+  if (fxFlag("sunRays") && sprites.ray && rayStr > 0.04) {
     const rays = [
       { angle: -0.37, width: 0.14, len: 0.86, alpha: 0.125, speed: 0.34, flow: 0.08, phase: 0.2 },
       { angle: -0.24, width: 0.21, len: 1.04, alpha: 0.165, speed: 0.42, flow: 0.11, phase: 1.1 },
@@ -554,8 +588,8 @@ function drawSunAndRays(sx, sy, dimScale, occlusion) {
     ];
     // Aim downward-left diagonally across the hero center toward lower-left sky
     const axisAngle = Math.atan2(height * 0.62 - sy, width * 0.34 - sx);
-    const rayScale = maxDim * 1.02;
-    const iScale = clamp(intensityScale(), 0.72, 1.28);
+    const rayScale = maxDim * 1.02 * (atmos.rayLen || 1.0);
+    const iScale = clamp(intensityScale(), 0.72, 1.28) * rayStr;
 
     for (const r of rays) {
       const sway = Math.sin(simTime * r.speed + r.phase);
@@ -593,12 +627,24 @@ function drawSunAndRays(sx, sy, dimScale, occlusion) {
     }
   }
 
+  // Ultra-subtle warm horizon shimmer strictly during warm sunlit afternoons (>= 30 °C)
+  const tempC = Number(weatherMeta?.temperature_c);
+  if ((atmos.phaseId === "afternoon" || atmos.phaseId === "golden-hour") && domScene === "sunny" && Number.isFinite(tempC) && tempC >= 30 && motionAllowed()) {
+    const shimY = height * 0.88 + Math.sin(simTime * 1.1) * 4;
+    const shimG = ctx.createLinearGradient(0, shimY - 24, 0, height);
+    shimG.addColorStop(0, "rgba(255, 224, 170, 0)");
+    shimG.addColorStop(0.5, `rgba(255, 224, 170, ${(0.032 + 0.012 * Math.sin(simTime * 1.9)).toFixed(3)})`);
+    shimG.addColorStop(1, "rgba(255, 210, 155, 0)");
+    ctx.fillStyle = shimG;
+    ctx.fillRect(0, shimY - 24, width, height - shimY + 24);
+  }
+
   ctx.restore();
 }
 
 function drawLensFlares(sx, sy, occlusion) {
   if (!fxFlag("lensFlare")) return;
-  const visibility = clamp(1 - occlusion * 1.15, 0.12, 1);
+  const visibility = clamp((1 - occlusion * 1.15) * atmos.sunVis * clamp(atmos.rayStrength + 0.25, 0, 1), 0.10, 1);
   if (visibility < 0.15) return;
 
   const fx = width * 0.40;
@@ -606,7 +652,7 @@ function drawLensFlares(sx, sy, occlusion) {
   const vx = fx - sx;
   const vy = fy - sy;
   const minDim = Math.min(width, height);
-  const golden = domScene === "sunrise" || domScene === "sunset";
+  const golden = atmos.warmClouds > 0.35;
 
   const flares = [
     { t: 0.24, r: 0.025, rgb: "255,244,210", alpha: 0.14, ring: false, speed: 0.36 },
@@ -647,9 +693,10 @@ function drawLensFlares(sx, sy, occlusion) {
 
 function drawClouds(dt, animate) {
   if (!clouds.length || !sprites.ready) return;
-  const warmClouds = domScene === "sunrise" || domScene === "sunset";
+  const roseClouds = domScene === "sunrise" || domScene === "sunset" || atmos.phaseId === "dawn" || atmos.phaseId === "civil-twilight";
+  const goldClouds = !roseClouds && atmos.warmClouds >= 0.25;
   const stormClouds = domScene === "thunderstorm" || domScene === "rain" || domScene === "cloudy";
-  const isNight = domScene === "clear-night" || domScene === "partly-cloudy-night";
+  const isNight = !atmos.isDaytime || domScene === "clear-night" || domScene === "partly-cloudy-night";
   const boltGlow = activeBolt ? activeBolt.life * 0.35 : 0;
 
   for (const c of clouds) {
@@ -659,16 +706,20 @@ function drawClouds(dt, animate) {
     }
     let sheet;
     if (!c.isCumulus) {
-      sheet = warmClouds ? sprites.cirrusWarm[c.variant] : sprites.cirrusBright[c.variant];
+      sheet = roseClouds ? sprites.cirrusWarm[c.variant] : (goldClouds ? sprites.cirrusGold[c.variant] : sprites.cirrusBright[c.variant]);
+    } else if (stormClouds) {
+      sheet = (atmos.isDaytime && domScene === "cloudy")
+        ? sprites.cumulusOvercastDay[c.variant]
+        : (atmos.isDaytime && domScene === "rain" ? sprites.cumulusRainDay[c.variant] : sprites.cumulusStorm[c.variant]);
     } else {
-      sheet = stormClouds ? sprites.cumulusStorm[c.variant] : sprites.cumulusLight[c.variant];
+      sheet = (goldClouds || roseClouds) ? sprites.cumulusGold[c.variant] : sprites.cumulusLight[c.variant];
     }
     if (!sheet) continue;
 
     ctx.save();
     const yFloat = animate ? Math.sin(simTime * 0.28 + (c.phase || 0)) * 4 : 0;
     const opacityBreath = 0.88 + 0.12 * Math.sin(simTime * 0.34 + (c.phase || 0));
-    let alpha = c.alpha * opacityBreath * (isNight ? 0.45 : 1);
+    let alpha = c.alpha * opacityBreath * (isNight ? (stormClouds ? 0.65 : 0.42) : 1);
     if (domScene === "thunderstorm" && boltGlow > 0.02) {
       alpha = Math.min(0.98, alpha + boltGlow * 0.42);
     }
@@ -679,63 +730,68 @@ function drawClouds(dt, animate) {
 }
 
 function drawMoonAndStars(dt) {
-  if (domScene !== "clear-night" && domScene !== "partly-cloudy-night") return;
+  if (atmos.starVis <= 0.02 && atmos.moonVis <= 0.02) return;
   const mobile = width < 640;
   const mx = width * (mobile ? 0.84 : 0.88);
   const my = Math.max(mobile ? 118 : 140, height * 0.175);
   const minDim = Math.min(width, height);
 
-  // Stars
-  for (const s of stars) {
-    const twinkle = 0.55 + 0.45 * Math.sin(simTime * s.speed + s.phase);
-    const dx = s.x - mx;
-    const dy = s.y - my;
-    const distMoon = Math.hypot(dx, dy);
-    const moonMask = clamp((distMoon - minDim * 0.06) / (minDim * 0.14), 0.1, 1);
-    const horizonFade = clamp(1 - s.y / (height * 0.82), 0.1, 1);
-    const a = s.base * twinkle * moonMask * horizonFade;
-    ctx.fillStyle = s.warm ? `rgba(255, 240, 210, ${a.toFixed(3)})` : `rgba(225, 238, 255, ${a.toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-    ctx.fill();
+  // Stars (gradually fade in through civil twilight -> blue hour -> deep night; hidden by cloud cover)
+  if (atmos.starVis > 0.02 && stars.length) {
+    for (const s of stars) {
+      const twinkle = 0.55 + 0.45 * Math.sin(simTime * s.speed + s.phase);
+      const dx = s.x - mx;
+      const dy = s.y - my;
+      const distMoon = Math.hypot(dx, dy);
+      const moonMask = atmos.moonVis > 0.1 ? clamp((distMoon - minDim * 0.06) / (minDim * 0.14), 0.1, 1) : 1;
+      const horizonFade = clamp(1 - s.y / (height * 0.82), 0.1, 1);
+      const a = s.base * twinkle * moonMask * horizonFade * atmos.starVis;
+      if (a < 0.02) continue;
+      ctx.fillStyle = s.warm ? `rgba(255, 240, 210, ${a.toFixed(3)})` : `rgba(225, 238, 255, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Soft shifting moonlight halo + glowing orb
-  const haloR = minDim * 0.24 * (0.96 + 0.05 * Math.sin(simTime * 0.45));
-  const moonR = clamp(minDim * 0.036, 18, 34);
-  const moonGlow = 0.88 + 0.12 * Math.cos(simTime * 0.38);
-  ctx.save();
-  ctx.globalCompositeOperation = "screen";
-  const gHalo = ctx.createRadialGradient(mx, my, moonR * 0.4, mx, my, haloR);
-  gHalo.addColorStop(0, `rgba(210, 228, 255, ${(0.38 * moonGlow).toFixed(3)})`);
-  gHalo.addColorStop(0.45, `rgba(150, 186, 255, ${(0.15 * moonGlow).toFixed(3)})`);
-  gHalo.addColorStop(1, "rgba(120, 160, 255, 0)");
-  ctx.fillStyle = gHalo;
-  ctx.beginPath();
-  ctx.arc(mx, my, haloR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  if (atmos.moonVis > 0.04) {
+    const haloR = minDim * 0.24 * (0.96 + 0.05 * Math.sin(simTime * 0.45));
+    const moonR = clamp(minDim * 0.036, 18, 34);
+    const moonGlow = (0.88 + 0.12 * Math.cos(simTime * 0.38)) * atmos.moonVis;
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const gHalo = ctx.createRadialGradient(mx, my, moonR * 0.4, mx, my, haloR);
+    gHalo.addColorStop(0, `rgba(210, 228, 255, ${(0.38 * moonGlow).toFixed(3)})`);
+    gHalo.addColorStop(0.45, `rgba(150, 186, 255, ${(0.15 * moonGlow).toFixed(3)})`);
+    gHalo.addColorStop(1, "rgba(120, 160, 255, 0)");
+    ctx.fillStyle = gHalo;
+    ctx.beginPath();
+    ctx.arc(mx, my, haloR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
-  const gOrb = ctx.createRadialGradient(mx - moonR * 0.25, my - moonR * 0.25, moonR * 0.1, mx, my, moonR);
-  gOrb.addColorStop(0, "rgba(252, 254, 255, 0.96)");
-  gOrb.addColorStop(0.75, "rgba(224, 236, 252, 0.9)");
-  gOrb.addColorStop(1, "rgba(190, 212, 244, 0.0)");
-  ctx.fillStyle = gOrb;
-  ctx.beginPath();
-  ctx.arc(mx, my, moonR, 0, Math.PI * 2);
-  ctx.fill();
+    const gOrb = ctx.createRadialGradient(mx - moonR * 0.25, my - moonR * 0.25, moonR * 0.1, mx, my, moonR);
+    gOrb.addColorStop(0, `rgba(252, 254, 255, ${(0.96 * atmos.moonVis).toFixed(3)})`);
+    gOrb.addColorStop(0.75, `rgba(224, 236, 252, ${(0.88 * atmos.moonVis).toFixed(3)})`);
+    gOrb.addColorStop(1, "rgba(190, 212, 244, 0.0)");
+    ctx.fillStyle = gOrb;
+    ctx.beginPath();
+    ctx.arc(mx, my, moonR, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // Occasional subtle night shooting star
-  if (domScene === "clear-night" && simTime >= nextMeteorAt && !activeMeteor) {
+  // Occasional subtle night shooting star (strictly decorative on suitably clear night skies)
+  if (atmos.meteorAllowed && motionAllowed() && simTime >= nextMeteorAt && !activeMeteor) {
     activeMeteor = {
       x: rand(width * 0.22, width * 0.72),
       y: rand(height * 0.08, height * 0.28),
       vx: rand(-340, -210),
       vy: rand(120, 210),
       age: 0,
-      dur: rand(0.55, 0.8),
+      dur: rand(0.55, 0.85),
     };
-    nextMeteorAt = simTime + rand(9.0, 17.0);
+    nextMeteorAt = simTime + rand(10.0, 21.0);
   }
   if (activeMeteor) {
     activeMeteor.age += dt;
@@ -745,18 +801,24 @@ function drawMoonAndStars(dt) {
     } else {
       const mx0 = activeMeteor.x + activeMeteor.vx * activeMeteor.age;
       const my0 = activeMeteor.y + activeMeteor.vy * activeMeteor.age;
-      const alpha = Math.sin(p * Math.PI) * 0.75;
-      const tailX = mx0 - activeMeteor.vx * 0.16;
-      const tailY = my0 - activeMeteor.vy * 0.16;
+      const alpha = Math.sin(p * Math.PI) * 0.82 * atmos.starVis;
+      const tailX = mx0 - activeMeteor.vx * 0.17;
+      const tailY = my0 - activeMeteor.vy * 0.17;
       const mg = ctx.createLinearGradient(mx0, my0, tailX, tailY);
-      mg.addColorStop(0, `rgba(235, 245, 255, ${alpha.toFixed(3)})`);
-      mg.addColorStop(1, "rgba(180, 210, 255, 0)");
+      mg.addColorStop(0, `rgba(244, 250, 255, ${alpha.toFixed(3)})`);
+      mg.addColorStop(0.4, `rgba(200, 224, 255, ${(alpha * 0.6).toFixed(3)})`);
+      mg.addColorStop(1, "rgba(170, 205, 255, 0)");
       ctx.strokeStyle = mg;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(mx0, my0);
       ctx.lineTo(tailX, tailY);
       ctx.stroke();
+
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(mx0, my0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 }
@@ -1014,8 +1076,8 @@ function renderFrame(dt, animate) {
   if (!ctx || width <= 0 || height <= 0) return;
   ctx.clearRect(0, 0, width, height);
 
-  const hasSun = domScene === "sunny" || domScene === "partly-cloudy" || domScene === "sunrise" || domScene === "sunset";
-  if (domScene === "clear-night" || domScene === "partly-cloudy-night") {
+  const hasSun = atmos.sunVis > 0.04 && (domScene === "sunny" || domScene === "partly-cloudy" || domScene === "sunrise" || domScene === "sunset");
+  if (atmos.starVis > 0.02 || atmos.moonVis > 0.02) {
     drawMoonAndStars(dt);
   }
 
@@ -1102,6 +1164,22 @@ function resize() {
   syncLoop();
 }
 
+function applyAtmosphereVars() {
+  const theme = resolvedTheme();
+  atmos = computeAtmosphereState(domScene, weatherMeta, theme);
+  if (typeof document === "undefined" || !document.body) return;
+  const st = document.body.style;
+  st.setProperty("--sky-a", rgbCss(atmos.sky[0]));
+  st.setProperty("--sky-b", rgbCss(atmos.sky[1]));
+  st.setProperty("--sky-c", rgbCss(atmos.sky[2]));
+  st.setProperty("--sky-d", rgbCss(atmos.sky[3]));
+  st.setProperty("--glow-a", rgbCss(atmos.glowA, atmos.glowAAlpha));
+  st.setProperty("--glow", rgbCss(atmos.glow, atmos.glowAlpha));
+  document.body.dataset.atmos = atmos.uiTone;
+  document.body.dataset.phase = atmos.phaseId;
+  document.body.dataset.daytime = atmos.isDaytime ? "day" : "night";
+}
+
 export function setScene(next, details = {}) {
   rawScene = next || "clear-night";
   weatherMeta = details || {};
@@ -1113,9 +1191,19 @@ export function setScene(next, details = {}) {
     document.body.dataset.scene = domScene;
     if (domScene !== "thunderstorm") delete document.body.dataset.thunderLit;
   }
+  applyAtmosphereVars();
   buildOffscreenSprites();
   buildSceneEntities();
   syncLoop();
+}
+
+/** Update time-of-day colors/sun arc smoothly without resetting running particle positions. */
+export function refreshAtmosphere(details = {}) {
+  weatherMeta = { ...weatherMeta, ...details };
+  const hadStars = stars.length > 0;
+  applyAtmosphereVars();
+  if (!hadStars && atmos.starVis > 0.08) buildSceneEntities();
+  if (!motionAllowed()) renderFrame(0, false);
 }
 
 export function initBackground() {
@@ -1145,5 +1233,8 @@ export function initBackground() {
     buildSceneEntities();
     syncLoop();
   });
-  on("theme", () => renderFrame(0, false));
+  on("theme", () => {
+    applyAtmosphereVars();
+    renderFrame(0, false);
+  });
 }

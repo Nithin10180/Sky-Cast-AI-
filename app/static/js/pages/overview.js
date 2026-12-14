@@ -182,6 +182,7 @@ function refreshMapPin() {
 
 /* ---------- orchestration ---------- */
 await boot(async (loc, ctx) => {
+  last = {};
   for (const id of ["#tiles"]) setHtml($(id), skeleton.tiles(9));
   setHtml($("#hero"), `<div style="grid-column:1/-1">${skeleton.lines(4)}${skeleton.block(110)}</div>`);
   setHtml($("#daily-list"), skeleton.lines(7));
@@ -191,12 +192,14 @@ await boot(async (loc, ctx) => {
   const mlDone = loadML(loc, ctx, cur);
   loadAir(loc, ctx);
   const [c, f] = await Promise.allSettled([cur, fc]);
+  if (ctx.isCurrent && !ctx.isCurrent()) return;
   if (c.status === "fulfilled") { last.current = c.value; ctx.report({ meta: c.value.meta, location: c.value.location, scene: c.value.scene, weather: c.value.current }); renderHero(c.value); renderTiles(c.value); }
   else { showError($("#hero"), c.reason, () => ctx.retry?.()); showError($("#tiles"), c.reason); }
   if (f.status === "fulfilled") { last.forecast = f.value; ctx.report({ location: f.value.location }); renderHourly(f.value); renderDaily(f.value); }
   else { if (!isAbort(f.reason)) { showError($("#daily-list"), f.reason); hourlyBox.fail(f.reason, () => ctx.retry?.()); } }
   renderMap(loc);
   await mlDone;
+  if (ctx.isCurrent && !ctx.isCurrent()) return;
   if (c.status === "fulfilled" || f.status === "fulfilled") loadInsights(loc, ctx);
   else if (!isAbort(c.reason)) showError($("#insights-card"), c.reason);
   await loadPerf(ctx);

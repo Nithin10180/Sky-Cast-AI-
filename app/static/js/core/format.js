@@ -49,8 +49,29 @@ export const fmtDate = (iso, opts = { day: "numeric", month: "short" }) => (hasI
 export const fmtDateTime = (iso) => (hasIso(iso) && iso.length >= 16 ? `${fmtDate(iso)}, ${fmtClock(iso)}` : DASH);
 export const fmtFullLocal = (iso) => (hasIso(iso) && iso.length >= 16 ? new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(asUtcDate(iso)) : DASH);
 
-/** "Local now" at a place given its UTC offset (seconds), as an ISO-like local string. */
-export const localNowIso = (offsetSeconds) => new Date(Date.now() + (offsetSeconds || 0) * 1000).toISOString().slice(0, 16);
+/** "Local now" at a place using its valid IANA timezone (DST/date-safe) or numeric UTC offset seconds. */
+export function localNowIso(offsetSeconds, tzName = null) {
+  const zone = typeof offsetSeconds === "string" ? offsetSeconds : tzName;
+  if (typeof zone === "string" && zone.trim()) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: zone.trim(),
+        year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      }).formatToParts(new Date());
+      const map = {};
+      for (const p of parts) map[p.type] = p.value;
+      if (map.year && map.month && map.day && map.hour && map.minute) {
+        const hh = map.hour === "24" ? "00" : map.hour;
+        return `${map.year}-${map.month}-${map.day}T${hh}:${map.minute}`;
+      }
+    } catch { /* fall back to numeric UTC offset below */ }
+  }
+  if (typeof offsetSeconds === "number" && Number.isFinite(offsetSeconds)) {
+    return new Date(Date.now() + offsetSeconds * 1000).toISOString().slice(0, 16);
+  }
+  return null;
+}
 export const fmtDuration = (hours) => (isNum(hours) ? `${Math.floor(hours)}h ${String(Math.round((hours % 1) * 60)).padStart(2, "0")}m` : DASH);
 export function timeAgo(isoUtc) {
   const t = Date.parse(isoUtc); if (!Number.isFinite(t)) return DASH;

@@ -208,11 +208,15 @@ def current_payload(bundle: dict, meta: CacheMeta) -> dict:
         return arr[di] if di is not None and isinstance(arr, list) and di < len(arr) else None
 
     is_day = cur.get("is_day")
-    weather = describe(cur.get("weather_code"), is_day)
     now_local = _parse_dt(cur.get("time"))
     sunrise, sunset = d("sunrise"), d("sunset")
-    scene = ui_scene(weather["scene"], bool(is_day) if is_day is not None else True, now_local,
-                     _parse_dt(sunrise), _parse_dt(sunset))
+    sr_dt, ss_dt = _parse_dt(sunrise), _parse_dt(sunset)
+    if is_day is None and now_local is not None and sr_dt is not None and ss_dt is not None:
+        is_day_bool = sr_dt <= now_local < ss_dt
+    else:
+        is_day_bool = bool(is_day) if is_day is not None else True
+    weather = describe(cur.get("weather_code"), is_day_bool)
+    scene = ui_scene(weather["scene"], is_day_bool, now_local, sr_dt, ss_dt)
     current = {
         "time": cur.get("time"),
         "temperature_c": cur.get("temperature_2m"),
@@ -228,7 +232,7 @@ def current_payload(bundle: dict, meta: CacheMeta) -> dict:
         "visibility_m": h("visibility"),
         "dew_point_c": h("dew_point_2m"),
         "uv_index": h("uv_index"),
-        "is_day": bool(is_day) if is_day is not None else None,
+        "is_day": bool(is_day_bool) if (is_day is not None or (sr_dt is not None and ss_dt is not None)) else None,
         "weather": weather,
         "temp_min_c": d("temperature_2m_min"),
         "temp_max_c": d("temperature_2m_max"),
@@ -558,10 +562,18 @@ async def gather_safe(*aws):
     return await asyncio.gather(*aws, return_exceptions=True)
 
 
-def historical_hourly(df: pd.DataFrame, lon: float) -> list[dict]:
-    """Convert a short UTC ERA5 DataFrame into hourly replay frames with scene inference."""
+def historical_hourly(
+    df: pd.DataFrame,
+    lon: float,
+    *,
+    lat: float | None = None,
+    tz_hint: str | None = None,
+) -> list[dict]:
+    """Convert a short UTC ERA5 DataFrame into hourly replay frames with true timezone & solar phases."""
     if df.empty:
         return []
+    tz = metno.resolve_timezone(float(lat) if lat is not None else 0.0, float(lon), tz_hint) if (lat is not None or tz_hint) else None
+    solar_cache: dict[str, tuple[str | None, str | None]] = {}
     lon_offset_h = round(float(lon) / 15.0)
     out: list[dict] = []
     for ts, row in df.iterrows():
@@ -572,9 +584,30 @@ def historical_hourly(df: pd.DataFrame, lon: float) -> list[dict]:
         pres = None if pd.isna(row.get("pressure_msl")) else round(float(row["pressure_msl"]), 1)
         cloud = None if pd.isna(row.get("cloud_cover")) else round(float(row["cloud_cover"]), 0)
 
-        local_approx = ts + timedelta(hours=lon_offset_h)
-        hh = local_approx.hour
-        is_day = 6 <= hh < 18
+        utc_dt = ts.to_pydatetime().replace(tzinfo=timezone.utc) if ts.tzinfo is None else ts.to_pydatetime()
+        if tz is not None:
+            local_dt = utc_dt.astimezone(tz)
+            offset_s = int((local_dt.utcoffset() or timedelta(0)).total_seconds())
+            local_naive = local_dt.replace(tzinfo=None)
+            day_iso = local_naive.date().isoformat()
+            if lat is not None:
+                if day_iso not in solar_cache:
+                    sr_s, ss_s, _ = metno._solar_times(float(lat), float(lon), day_iso, offset_s)
+                    solar_cache[day_iso] = (sr_s, ss_s)
+                sr_str, ss_str = solar_cache[day_iso]
+            else:
+                sr_str, ss_str = None, None
+        else:
+            local_naive = utc_dt.replace(tzinfo=None) + timedelta(hours=lon_offset_h)
+            sr_str, ss_str = None, None
+
+        sr_dt, ss_dt = _parse_dt(sr_str), _parse_dt(ss_str)
+        hh = local_naive.hour
+        if sr_dt is not None and ss_dt is not None:
+            is_day = sr_dt <= local_naive < ss_dt
+        else:
+            is_day = 6 <= hh < 18
+
         if precip >= 5.0:
             scene, desc = "heavy-rain", "Heavy rain (ERA5)"
         elif precip >= 0.7:
@@ -582,19 +615,21 @@ def historical_hourly(df: pd.DataFrame, lon: float) -> list[dict]:
         elif precip > 0.08:
             scene, desc = ("snow", "Light snow (ERA5)") if (temp is not None and temp <= 1.5) else ("drizzle", "Light rain / drizzle (ERA5)")
         elif cloud is not None and cloud >= 82:
-            scene, desc = "cloudy", "Overcast (ERA5)"
+            scene, desc = "cloudy", ("Overcast day (ERA5)" if is_day else "Overcast night (ERA5)")
         elif cloud is not None and cloud >= 35:
-            scene, desc = ("partly-cloudy" if is_day else "partly-cloudy-night"), "Partly cloudy (ERA5)"
-        elif hh == 6:
-            scene, desc = "sunrise", "Early morning (ERA5)"
-        elif hh == 17:
-            scene, desc = "sunset", "Late afternoon (ERA5)"
+            scene = ui_scene("partly", is_day, local_naive, sr_dt, ss_dt)
+            desc = "Partly cloudy (ERA5)"
         else:
-            scene, desc = ("sunny" if is_day else "clear-night"), ("Mostly clear (ERA5)" if is_day else "Clear night (ERA5)")
+            scene = ui_scene("clear", is_day, local_naive, sr_dt, ss_dt)
+            desc = "Sunrise (ERA5)" if scene == "sunrise" else ("Sunset (ERA5)" if scene == "sunset" else ("Mostly clear (ERA5)" if is_day else "Clear night (ERA5)"))
 
         out.append({
             "time_utc": ts.strftime("%Y-%m-%dT%H:%MZ"),
-            "approx_local_time": local_approx.strftime("%Y-%m-%d %H:%M"),
+            "time": local_naive.strftime("%Y-%m-%dT%H:%M"),
+            "approx_local_time": local_naive.strftime("%Y-%m-%d %H:%M"),
+            "timezone": getattr(tz, "key", None) if tz is not None else None,
+            "sunrise": sr_str,
+            "sunset": ss_str,
             "temperature_c": temp,
             "humidity_pct": hum,
             "precipitation_mm": precip,

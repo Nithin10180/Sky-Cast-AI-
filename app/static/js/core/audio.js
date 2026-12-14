@@ -33,6 +33,10 @@ const AUDIO_LABELS = {
   "clear-night": "Night crickets & calm air",
   "partly-cloudy-night": "Night crickets & breeze",
   sunset: "Evening breeze & crickets",
+  "golden-hour": "Golden evening breeze",
+  twilight: "Evening wind & twilight air",
+  morning: "Morning birds & soft breeze",
+  afternoon: "Warm afternoon breeze & birds",
 };
 
 const engine = {
@@ -54,6 +58,7 @@ const engine = {
   sceneMeta: {},
   sourceMode: "procedural",
   activeGroup: null,
+  buildSeq: 0,
   lastThunderAt: 0,
   visibilityBound: false,
   listeners: new Set(),
@@ -377,11 +382,12 @@ function scheduleCrickets(group, vol = 0.26) {
 }
 
 function resolveOptionalKey(sceneKey) {
-  if (sceneKey === "sunny" || sceneKey === "sunrise" || sceneKey === "partly-cloudy") return "birds";
+  if (sceneKey === "sunny" || sceneKey === "sunrise" || sceneKey === "morning" || sceneKey === "afternoon" || sceneKey === "partly-cloudy") return "birds";
   if (sceneKey === "drizzle" || sceneKey === "rain") return "light-rain";
   if (sceneKey === "heavy-rain" || sceneKey === "thunderstorm") return "heavy-rain";
-  if (sceneKey === "clear-night" || sceneKey === "partly-cloudy-night" || sceneKey === "sunset") return "night-crickets";
-  if (sceneKey === "cloudy" || sceneKey === "fog" || sceneKey === "snow") return "wind";
+  if (sceneKey === "clear-night" || sceneKey === "partly-cloudy-night") return "night-crickets";
+  if (sceneKey === "sunset") return "night-crickets";
+  if (sceneKey === "cloudy" || sceneKey === "fog" || sceneKey === "snow" || sceneKey === "golden-hour" || sceneKey === "twilight") return "wind";
   return null;
 }
 
@@ -389,14 +395,15 @@ function recordingGainForScene(sceneKey) {
   // Keep rain/wind/ambient beds gentle and smooth so thunder & birds sit clearly in front
   if (sceneKey === "thunderstorm") return 0.36;
   if (sceneKey === "heavy-rain") return 0.70;
-  if (sceneKey === "partly-cloudy") return 0.72;
+  if (sceneKey === "partly-cloudy" || sceneKey === "afternoon") return 0.68;
   if (sceneKey === "drizzle") return 0.42;
   if (sceneKey === "cloudy") return 0.36;
   if (sceneKey === "fog") return 0.32;
   if (sceneKey === "snow") return 0.40;
+  if (sceneKey === "golden-hour" || sceneKey === "twilight") return 0.28;
   if (sceneKey === "clear-night" || sceneKey === "partly-cloudy-night") return 0.58;
   if (sceneKey === "sunset") return 0.44;
-  if (sceneKey === "sunny" || sceneKey === "sunrise") return 0.90;
+  if (sceneKey === "sunny" || sceneKey === "sunrise" || sceneKey === "morning") return 0.90;
   return 0.65;
 }
 
@@ -487,12 +494,19 @@ function buildSceneSound(group, sceneKey, meta = {}) {
   switch (sceneKey) {
     case "sunny":
     case "sunrise":
+    case "morning":
       addNoiseLoop(group, { filterType: "bandpass", freq: 380, q: 0.9, lpFreq: 900, level: 0.22 + windBoost * 0.4, lfoRate: 0.12, lfoDepth: 95 });
-      scheduleBirds(group, { minDelayMs: sceneKey === "sunrise" ? 1200 : 1500, maxDelayMs: 3800, vol: 0.48 });
+      scheduleBirds(group, { minDelayMs: sceneKey === "sunrise" || sceneKey === "morning" ? 1200 : 1500, maxDelayMs: 3800, vol: 0.48 });
       break;
+    case "afternoon":
     case "partly-cloudy":
       addNoiseLoop(group, { filterType: "bandpass", freq: 400, q: 0.85, lpFreq: 1000, level: 0.28 + windBoost * 0.5, lfoRate: 0.13, lfoDepth: 110 });
       scheduleBirds(group, { minDelayMs: 2200, maxDelayMs: 5400, vol: 0.38 });
+      break;
+    case "golden-hour":
+    case "twilight":
+      addNoiseLoop(group, { filterType: "lowpass", freq: 380, q: 0.75, level: 0.26 + windBoost * 0.4, lfoRate: 0.10, lfoDepth: 70 });
+      if (sceneKey === "twilight") scheduleCrickets(group, 0.16);
       break;
     case "cloudy":
       addNoiseLoop(group, { filterType: "bandpass", freq: 410, q: 0.75, lpFreq: 980, level: 0.36 + windBoost * 0.65, lfoRate: 0.14, lfoDepth: 130 });
@@ -535,6 +549,7 @@ function buildSceneSound(group, sceneKey, meta = {}) {
 }
 
 async function rebuildScene() {
+  const seq = ++engine.buildSeq;
   if (!engine.options.enabled || !engine.unlocked) {
     if (engine.activeGroup) {
       engine.activeGroup.fadeOutAndDispose(450);
@@ -547,7 +562,7 @@ async function rebuildScene() {
   if (ctx.state === "suspended" && !engine.tabHidden) {
     try { await ctx.resume(); } catch { /* ignore */ }
   }
-  if (!engine.options.enabled || !engine.unlocked) return;
+  if (seq !== engine.buildSeq || !engine.options.enabled || !engine.unlocked) return;
 
   if (engine.activeGroup) {
     engine.activeGroup.fadeOutAndDispose(550);
@@ -558,11 +573,14 @@ async function rebuildScene() {
 
   const optKey = resolveOptionalKey(engine.sceneKey);
   const loadedFile = await tryPlayRecording(group, optKey, engine.sceneKey);
-  if (!group.alive) return;
+  if (!group.alive || seq !== engine.buildSeq) {
+    if (group.alive) group.fadeOutAndDispose(120);
+    return;
+  }
 
   if (loadedFile) {
     engine.sourceMode = "recording";
-    if (engine.sceneKey === "sunny" || engine.sceneKey === "sunrise") {
+    if (engine.sceneKey === "sunny" || engine.sceneKey === "sunrise" || engine.sceneKey === "morning") {
       group.addTimer(() => triggerBirdChirp(group, 0.32), 200);
     }
   } else {
@@ -574,7 +592,7 @@ async function rebuildScene() {
 
   if (engine.sceneKey === "thunderstorm") {
     await loadAudioBuffer(ctx, "thunder");
-    if (group.alive) {
+    if (group.alive && seq === engine.buildSeq) {
       triggerThunder({ force: true });
       const scheduleAutoThunder = () => {
         if (!group.alive || engine.sceneKey !== "thunderstorm") return;
@@ -618,6 +636,13 @@ export function normalizeAudioScene(sceneKey, meta = {}) {
     const precip = Number(meta?.precipitation_mm ?? meta?.precipitation ?? 0);
     if ((code >= 51 && code <= 57) || (precip > 0 && precip < 0.8 && !Number.isFinite(code))) return "drizzle";
     if (code === 65 || code === 67 || code === 82 || precip >= 4.5) return "heavy-rain";
+  }
+  if (sceneKey === "sunny" || sceneKey === "partly-cloudy") {
+    const phase = meta?.atmosPhase;
+    if (phase === "golden-hour") return "golden-hour";
+    if (phase === "civil-twilight" || phase === "blue-hour" || phase === "dawn" || phase === "pre-dawn") return "twilight";
+    if (phase === "early-morning") return "morning";
+    if (phase === "afternoon") return "afternoon";
   }
   return sceneKey || "sunny";
 }
@@ -798,11 +823,11 @@ export async function triggerSampleBurst() {
     return triggerThunder({ force: true });
   }
   if (engine.activeGroup) {
-    if (engine.sceneKey === "sunny" || engine.sceneKey === "sunrise" || engine.sceneKey === "partly-cloudy") {
+    if (engine.sceneKey === "sunny" || engine.sceneKey === "sunrise" || engine.sceneKey === "morning" || engine.sceneKey === "afternoon" || engine.sceneKey === "partly-cloudy") {
       triggerBirdChirp(engine.activeGroup, 0.62);
       return true;
     }
-    if (engine.sceneKey === "clear-night" || engine.sceneKey === "partly-cloudy-night" || engine.sceneKey === "sunset") {
+    if (engine.sceneKey === "clear-night" || engine.sceneKey === "partly-cloudy-night" || engine.sceneKey === "sunset" || engine.sceneKey === "twilight" || engine.sceneKey === "golden-hour") {
       triggerCricketBurst(engine.activeGroup, 0.38);
       return true;
     }

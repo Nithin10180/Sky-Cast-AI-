@@ -2,7 +2,27 @@
 
 All notable changes in the local workspace are recorded below.
 
-## [1.0.0] — 2026-12-14 (`main`)
+## [1.0.1 — Consistent Immersive Mode, Weather State Sync & 24h Dynamic Sky] — 2026-12-14 (`main`)
+
+### Fixed & Improved
+- **Authoritative Location State, Preview Isolation & Immersive Equality ([`store.js`](app/static/js/core/store.js), [`format.js`](app/static/js/core/format.js), [`shell.js`](app/static/js/core/shell.js), [`overview.js`](app/static/js/pages/overview.js), [`hourly.js`](app/static/js/pages/hourly.js), [`daily.js`](app/static/js/pages/daily.js), [`intelligence.js`](app/static/js/pages/intelligence.js)):**
+  - Removed all hardcoded sample temperatures from `PREVIEW_DEFAULTS` in `background.js`; decorative Settings previews change only visual effects and optional sound, keeping live measurements untouched.
+  - Bound `skycast.preview` to `coordKey` and automatically clear preview and incompatible `skycast.scene` snapshots whenever selecting a new location (leaving intra-session same-location previews and explicitly labelled Future Replay / Time Machine intact).
+  - Updated `localNowIso()` to derive exact local time using each location's valid IANA timezone (`Intl.DateTimeFormat`) for DST, fractional offsets, and international date boundaries (returning `null` instead of silent UTC/Bengaluru fallback when unresolved).
+  - Rewrote `boot()` / `run()` / `quietScene()` with per-run generation and coordinate validation (`makeRunCtx`), strict stale-response discarding on rapid switches, and synchronized `syncImmersiveOverlayData()` showing identical live location, temperature, condition, and clock (or explicit `"…"` / `"Loading weather…"` while loading).
+- **Day/Night Separation & Historical Solar Reanalysis ([`atmosphere.js`](app/static/js/core/atmosphere.js), [`background.js`](app/static/js/core/background.js), [`scenes.css`](app/static/css/scenes.css), [`weather_service.py`](app/services/weather_service.py), [`weather.py`](app/routers/weather.py)):**
+  - Separated daytime and nighttime palettes and cloud sprites (`cumulusOvercastDay`, `cumulusRainDay`) across `cloudy`, `rain`, `thunderstorm`, `snow`, and `fog` (`data-daytime="day|night"`), keeping overcast/rainy mornings visibly bright grey-blue daylight and overcast/rainy nights dark navy without unobstructed clear sun orbs.
+  - Upgraded `historical_hourly()` and `/api/weather/historical` (`tz`) to compute true `ZoneInfo` local timestamps, DST boundaries, and NOAA astronomical sunrise/sunset instead of rounded longitude offsets; derived missing `is_day` cleanly in `current_payload()`.
+- **Consistent Immersive Weather Mode Across Every Entry Point ([`app.css`](app/static/css/app.css), [`shell.js`](app/static/js/core/shell.js), [`intelligence.js`](app/static/js/pages/intelligence.js)):**
+  - Updated `body.immersive-open` rules to hide the full `.app` container, `.content`, `.topbar`, `.sidebar`, `.locbar`, `.footer`, `.drawer-scrim`, `.skip-link`, `.toasts`, and `#geo-help-modal` via `opacity: 0 !important; visibility: hidden !important; pointer-events: none !important;` so homepage dashboard cards, charts, and Leaflet map controls never show through `#immersive-stage` from any page or button.
+  - Added `inert` / `aria-hidden` background locking, `Tab` focus trapping inside `#immersive-stage`, scroll position (`scrollY`/`scrollX`) and trigger-element focus preservation across `Escape` / `Exit Immersive` / repeated toggles, light-theme contrast styling for `.immersive-top`, and `popstate` cleanup.
+- **Continuous 13-Phase Astronomical Sky Engine & Glass UI Polish ([`atmosphere.js`](app/static/js/core/atmosphere.js), [`background.js`](app/static/js/core/background.js), [`scenes.css`](app/static/css/scenes.css), [`audio.js`](app/static/js/core/audio.js), [`shell.js`](app/static/js/core/shell.js), [`settings.html`](app/templates/settings.html), [`intelligence.js`](app/static/js/pages/intelligence.js)):**
+  - Added smooth cyclic 13-phase sky/sunlight/cloud/star interpolation (`midnight`, `pre-dawn`, `dawn`, `sunrise`, `early-morning`, `late-morning`, `midday`, `afternoon`, `golden-hour`, `sunset`, `civil-twilight`, `blue-hour`, `night`) derived dynamically from each location's real sunrise, sunset, daylight duration, and cloud cover (supporting seasonal shifts, both hemispheres, and polar extremes without hardcoded hours).
+  - Enhanced Canvas 2D solar arc (`sunPosition`), warm golden-hour/sunset pastel skies & rose/gold cirrus sprites, realistic cloud/storm evening sunset dampening, gradual twilight star emergence, cloud-gated decorative meteors, rain/storm/snow/fog layers, subtle `body[data-atmos]` frosted-glass card adaptations, race-safe `audio.js` `buildSeq` crossfades, solar-aware `Future Weather Replay` frames, and 4 additional time preview presets in Settings (`morning`, `afternoon`, `golden-hour`, `twilight`).
+- **Tests ([`tests/test_frontend_static.py`](tests/test_frontend_static.py), [`tests/test_api_weather.py`](tests/test_api_weather.py)):**
+  - Added `test_immersive_mode_hides_entire_app_and_manages_focus_scroll`, `test_dynamic_24h_atmosphere_and_time_presets_are_wired`, `test_preview_isolation_day_night_weather_and_iana_clock_sync`, and `test_historical_hourly_and_current_derive_true_tz_dst_and_day_night`.
+
+## [1.0.0] — 2026-12-14 (`main`, `9008696`)
 
 ### Released & Hardened (`v1.0.0`)
 - **MET Norway Fallback Astronomical Sunrise, Sunset & Daylight ([`metno_service.py`](app/services/metno_service.py)):**

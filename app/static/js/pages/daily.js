@@ -54,10 +54,12 @@ function renderAll() {
 segmented($("#metric-seg"), (v) => { metric = v; if (data) renderChart(); });
 
 await boot(async (loc, ctx) => {
+  data = null;
   setHtml($("#day-table"), skeleton.lines(7));
   try {
     const d = await api("/api/weather/forecast", { params: { lat: loc.lat, lon: loc.lon, hours: 24, refresh: ctx.force || undefined, tz: loc.timezone || undefined }, signal: ctx.signal });
-    data = d; const h0 = d.hourly && d.hourly[0]; ctx.report({ meta: d.meta, location: d.location, scene: h0?.scene, weather: h0 });
+    if (ctx.isCurrent && !ctx.isCurrent()) return;
+    data = d; ctx.report({ meta: d.meta, location: d.location });
     const fb = !!d.meta?.fallback;
     const sub = document.querySelector(".page-head p");
     if (sub) sub.textContent = fb ? "External weather-provider forecast via MET Norway (CC BY 4.0 fallback while Open-Meteo quota is paused), in the place's local time. Not ML output." : "External weather-provider forecast from Open-Meteo, in the place's local time. This is not output from the SkyCast ML models.";

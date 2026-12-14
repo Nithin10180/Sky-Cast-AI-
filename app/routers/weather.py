@@ -38,7 +38,8 @@ async def forecast(c: tuple[float, float] = Depends(coords), hours: int = Query(
             responses={400: {"model": ErrorResponse}})
 async def historical(c: tuple[float, float] = Depends(coords), start: date = Query(...), end: date = Query(...),
                      format: str = Query("json", pattern="^(json|csv)$"),
-                     include_hourly: bool = Query(False, description="Include hourly ERA5 replay frames (<= 14-day ranges only)")):
+                     include_hourly: bool = Query(False, description="Include hourly ERA5 replay frames (<= 14-day ranges only)"),
+                     tz: str | None = Query(None, max_length=64)):
     if include_hourly and (end - start).days + 1 > 14:
         raise BadRequestError("Hourly historical replay is limited to 14 days per request.", code="invalid_date_range")
     df, meta = await ws.get_historical(c[0], c[1], start, end)
@@ -50,7 +51,7 @@ async def historical(c: tuple[float, float] = Depends(coords), start: date = Que
             "X-Data-Note": "ERA5 reanalysis via Open-Meteo (not station observations); timestamps are UTC"})
     result = an.analyse(df)
     if include_hourly:
-        result["hourly"] = ws.historical_hourly(df, c[1])
+        result["hourly"] = ws.historical_hourly(df, c[1], lat=c[0], tz_hint=tz)
     result["range"] = {"start": start.isoformat(), "end": end.isoformat()}
     result["meta"] = {"source": "Open-Meteo Historical Weather API (ERA5 reanalysis)",
                       "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)", "timestamps": "UTC",

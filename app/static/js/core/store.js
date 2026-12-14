@@ -76,7 +76,9 @@ export function loadStoredLocation() {
 }
 
 export function setLocation(l, { silent = false } = {}) {
+  const prev = state.location;
   const loc = normaliseLocation(l);
+  const coordChanged = !prev || locKey(prev) !== locKey(loc);
   state.location = loc;
   ss.set("skycast.session_loc", loc);
   if (loc.source === "geo") { ss.set("skycast.geo", loc); }
@@ -85,6 +87,19 @@ export function setLocation(l, { silent = false } = {}) {
   if (loc.source === "search") {
     state.history = [loc, ...state.history.filter((h) => locKey(h) !== locKey(loc))].slice(0, 8);
     ls.set("skycast.history", state.history);
+  }
+  if (coordChanged) {
+    const prevScene = ss.get("skycast.scene", null);
+    if (prevScene && prevScene.coordKey !== locKey(loc)) ss.del("skycast.scene");
+  }
+  const previewMismatch = state.previewScene && state.previewScene.coordKey && state.previewScene.coordKey !== locKey(loc);
+  // Explicit selection of any location (or switching to new coordinates) exits active preview mode cleanly.
+  if (!silent || (prev && coordChanged) || previewMismatch) {
+    if (state.previewScene || ss.get("skycast.preview", null)) {
+      state.previewScene = null;
+      ss.del("skycast.preview");
+      emit("preview", null);
+    }
   }
   if (!silent) emit("location", loc);
   return loc;
@@ -140,7 +155,8 @@ export function setWeatherFx(patch) {
   emit("weatherfx", state.weatherFx);
 }
 export function setPreviewScene(sceneOrNull, details = null) {
-  const next = sceneOrNull ? { scene: String(sceneOrNull), details: details || null } : null;
+  const coordKey = details?.coordKey || (state.location ? locKey(state.location) : null);
+  const next = sceneOrNull ? { scene: String(sceneOrNull), details: details || null, coordKey } : null;
   state.previewScene = next;
   if (next) ss.set("skycast.preview", next);
   else ss.del("skycast.preview");

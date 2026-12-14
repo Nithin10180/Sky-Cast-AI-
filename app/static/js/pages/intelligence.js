@@ -3,8 +3,8 @@
    /intelligence/{adaptive-ai,trust,explainable-ai,scoreboard,planner,assistant,comfort,
                  packing,future-replay,time-machine,anomalies,immersive}. */
 import { api, isAbort } from "../core/api.js";
-import { boot, openImmersiveOverlay, syncImmersiveOverlayData } from "../core/shell.js";
-import { on, placeLabel, setPreviewScene, state, storage } from "../core/store.js";
+import { boot, closeImmersiveOverlay, openImmersiveOverlay, syncImmersiveOverlayData } from "../core/shell.js";
+import { locKey, on, placeLabel, setPreviewScene, state, storage } from "../core/store.js";
 import {
   addDays, esc, fmtClock, fmtDate, fmtDateTime, fmtDelta, fmtHour, fmtNum,
   fmtPrecip, fmtTemp, fmtTempUnit, fmtWind, isNum, isoDate, modelLabel,
@@ -985,8 +985,20 @@ function renderPacking() {
 /* ---------- 9 & 10. Future Weather Replay & Weather Time Machine ---------- */
 
 function syncReplayFrameUI(frame, idx, total, isHistory = false) {
+  const dayIso = typeof frame.time === "string" ? frame.time.slice(0, 10) : "";
+  const dayRow = !isHistory ? appCtx.forecast?.daily?.find((d) => d.date === dayIso) : null;
   setPreviewScene(frame.scene, {
     scene: frame.scene,
+    isReplay: true,
+    frozenTime: true,
+    coordKey: appCtx.loc ? locKey(appCtx.loc) : null,
+    timezone: frame.timezone || appCtx.current?.location?.timezone || appCtx.loc?.timezone || null,
+    utc_offset_seconds: appCtx.current?.location?.utc_offset_seconds ?? null,
+    time: frame.time || (isHistory ? frame.approx_local_time : undefined),
+    sunrise: frame.sunrise || dayRow?.sunrise || appCtx.current?.current?.sunrise,
+    sunset: frame.sunset || dayRow?.sunset || appCtx.current?.current?.sunset,
+    daylight_hours: dayRow?.daylight_hours || appCtx.current?.current?.daylight_hours,
+    temperature_c: frame.temperature_c,
     cloud_cover_pct: frame.cloud_cover_pct,
     precipitation_mm: frame.precipitation_mm,
     wind_speed_kmh: frame.wind_speed_kmh,
@@ -1122,7 +1134,7 @@ async function renderTimeMachine() {
     const stage = $("#tm-stage");
     setHtml(stage, skeleton.block(240));
     try {
-      const data = await api("/api/weather/historical", { params: { lat: appCtx.loc.lat, lon: appCtx.loc.lon, start: dStr, end: dStr, include_hourly: true } });
+      const data = await api("/api/weather/historical", { params: { lat: appCtx.loc.lat, lon: appCtx.loc.lon, start: dStr, end: dStr, include_hourly: true, tz: appCtx.loc.timezone || undefined } });
       const frames = data.hourly || [];
       appCtx.tmFrames = frames;
       if (!frames.length) {
@@ -1482,6 +1494,7 @@ function bindEventsOnce() {
   });
 
   window.addEventListener("popstate", () => {
+    closeImmersiveOverlay();
     appCtx.view = resolveViewFromLocation();
     renderCurrentView({ push: false, scroll: false });
   });
@@ -1511,12 +1524,17 @@ function bindEventsOnce() {
 bindEventsOnce();
 
 boot(async (loc, ctx) => {
-  const prevKey = appCtx.loc ? `${appCtx.loc.lat},${appCtx.loc.lon}` : null;
-  const nextKey = `${loc.lat},${loc.lon}`;
-  if (prevKey && prevKey !== nextKey && appCtx.replayMode) {
-    setPreviewScene(null);
-    appCtx.replayMode = null;
-    appCtx.replayIndex = 0;
+  const prevKey = appCtx.loc ? locKey(appCtx.loc) : null;
+  const nextKey = locKey(loc);
+  if (prevKey && prevKey !== nextKey) {
+    appCtx.current = null;
+    appCtx.forecast = null;
+    appCtx.support = null;
+    if (appCtx.replayMode) {
+      setPreviewScene(null);
+      appCtx.replayMode = null;
+      appCtx.replayIndex = 0;
+    }
   }
   appCtx.loc = loc;
   appCtx.view = resolveViewFromLocation();
@@ -1539,6 +1557,7 @@ boot(async (loc, ctx) => {
     api("/api/predict/support", { params: { lat: loc.lat, lon: loc.lon }, signal: ctx.signal }),
   ]);
 
+  if (ctx.isCurrent && !ctx.isCurrent()) return;
   if (cur.status === "rejected" && isAbort(cur.reason)) return;
 
   appCtx.current = cur.status === "fulfilled" ? cur.value : null;
@@ -1546,6 +1565,7 @@ boot(async (loc, ctx) => {
   appCtx.support = sup.status === "fulfilled" ? sup.value : null;
 
   if (needsMetricsUpfront) await ensureMetricsAll();
+  if (ctx.isCurrent && !ctx.isCurrent()) return;
 
   if (appCtx.current) {
     ctx.report({ meta: appCtx.current.meta, location: appCtx.current.location, scene: appCtx.current.scene, weather: appCtx.current.current });

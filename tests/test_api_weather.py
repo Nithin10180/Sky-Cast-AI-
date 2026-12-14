@@ -392,3 +392,46 @@ def test_worldwide_timezone_fallback_covers_dst_fractional_and_dateline():
     assert resolve_timezone(-33.87, 151.21).key == "Australia/Sydney"
     assert resolve_timezone(-23.55, -46.63).key == "America/Sao_Paulo"
     assert resolve_timezone(0.0, -150.0).key.startswith("Etc/GMT")
+
+
+def test_historical_hourly_and_current_derive_true_tz_dst_and_day_night():
+    import pandas as pd
+    from app.services.weather_service import current_payload, historical_hourly
+    from app.cache import CacheMeta
+
+    # India (+05:30 fractional offset) and US Eastern across 2026-03-08 DST spring-forward
+    idx_in = pd.to_datetime(["2026-12-14T00:00", "2026-12-14T06:00", "2026-12-14T16:00"])
+    df_in = pd.DataFrame({
+        "temperature_2m": [19.0, 26.0, 22.0],
+        "relative_humidity_2m": [75.0, 50.0, 68.0],
+        "precipitation": [0.0, 0.0, 0.0],
+        "wind_speed_10m": [6.0, 9.0, 5.0],
+        "pressure_msl": [1014.0, 1012.0, 1013.0],
+        "cloud_cover": [92.0, 90.0, 95.0],
+    }, index=idx_in)
+    hist_in = historical_hourly(df_in, 77.59, lat=12.97, tz_hint="Asia/Kolkata")
+    assert hist_in[0]["approx_local_time"] == "2026-12-14 05:30" and hist_in[0]["is_day"] is False
+    assert hist_in[1]["approx_local_time"] == "2026-12-14 11:30" and hist_in[1]["is_day"] is True
+    assert hist_in[2]["approx_local_time"] == "2026-12-14 21:30" and hist_in[2]["is_day"] is False
+    assert hist_in[0]["timezone"] == "Asia/Kolkata" and hist_in[0]["sunrise"] and hist_in[0]["sunset"]
+
+    idx_ny = pd.to_datetime(["2026-03-08T06:00", "2026-03-08T08:00"])  # 01:00 EST -> 03:00 EDT
+    df_ny = pd.DataFrame({
+        "temperature_2m": [5.0, 4.0], "relative_humidity_2m": [60.0, 62.0],
+        "precipitation": [0.0, 0.0], "wind_speed_10m": [12.0, 10.0],
+        "pressure_msl": [1018.0, 1019.0], "cloud_cover": [10.0, 10.0],
+    }, index=idx_ny)
+    hist_ny = historical_hourly(df_ny, -74.01, lat=40.71, tz_hint="America/New_York")
+    assert hist_ny[0]["approx_local_time"] == "2026-03-08 01:00"
+    assert hist_ny[1]["approx_local_time"] == "2026-03-08 04:00"
+
+    # When current payload omits is_day, night time still derives night icon/scene cleanly (never forced daytime)
+    bundle = {
+        "location": {"latitude": 12.97, "longitude": 77.59, "elevation_m": 920, "timezone": "Asia/Kolkata", "timezone_abbreviation": "IST", "utc_offset_seconds": 19800},
+        "current": {"time": "2026-12-14T22:15", "temperature_2m": 21.0, "relative_humidity_2m": 64, "apparent_temperature": 21.0,
+                    "is_day": None, "precipitation": 0.0, "weather_code": 0, "cloud_cover": 8, "pressure_msl": 1013.0, "wind_speed_10m": 7.0, "wind_direction_10m": 90, "wind_gusts_10m": 12.0},
+        "hourly": {"time": ["2026-12-14T22:00"], "visibility": [10000.0], "dew_point_2m": [14.0], "uv_index": [0.0], "relative_humidity_2m": [64.0]},
+        "daily": {"time": ["2026-12-14"], "temperature_2m_max": [28.0], "temperature_2m_min": [17.0], "sunrise": ["2026-12-14T06:33"], "sunset": ["2026-12-14T17:55"], "daylight_duration": [40920.0]},
+    }
+    res = current_payload(bundle, CacheMeta(cached=False, stale=False, fetched_at=1700000000.0, age_s=0.0))
+    assert res["current"]["is_day"] is False and res["current"]["weather"]["icon"] == "moon" and res["scene"] == "clear-night"

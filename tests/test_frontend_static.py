@@ -1,5 +1,8 @@
 """Static integrity of the frontend: every referenced asset exists, nothing loads from a CDN, CSP-clean, licences shipped."""
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -163,3 +166,164 @@ def test_location_behaviour_is_explicit_high_accuracy_and_session_scoped():
     assert "temp_min_c ?? 20" not in rules and "temp_max_c ?? 25" not in rules
     search_js = (STATIC / "js" / "core" / "search.js").read_text(encoding="utf-8")
     assert "dedupeParts" in search_js
+
+
+def test_immersive_mode_hides_entire_app_and_manages_focus_scroll():
+    css = (STATIC / "css" / "app.css").read_text(encoding="utf-8")
+    shell = (STATIC / "js" / "core" / "shell.js").read_text(encoding="utf-8")
+    intel = (STATIC / "js" / "pages" / "intelligence.js").read_text(encoding="utf-8")
+    for sel in [
+        "body.immersive-open .app",
+        "body.immersive-open .content",
+        "body.immersive-open .topbar",
+        "body.immersive-open .sidebar",
+        "body.immersive-open .toasts",
+        "visibility: hidden !important",
+    ]:
+        assert sel in css, sel
+    for token in ["setBackgroundUiInert", "immSavedScroll", "immReturnFocusEl", "closeImmersiveOverlay", "preventScroll: true"]:
+        assert token in shell, token
+    assert "closeImmersiveOverlay" in intel
+
+
+def test_dynamic_24h_atmosphere_and_time_presets_are_wired():
+    atmos_js = (STATIC / "js" / "core" / "atmosphere.js").read_text(encoding="utf-8")
+    bg_js = (STATIC / "js" / "core" / "background.js").read_text(encoding="utf-8")
+    audio_js = (STATIC / "js" / "core" / "audio.js").read_text(encoding="utf-8")
+    scenes_css = (STATIC / "css" / "scenes.css").read_text(encoding="utf-8")
+    settings = (APP / "templates" / "settings.html").read_text(encoding="utf-8")
+
+    for phase in ["midnight", "pre-dawn", "dawn", "sunrise", "early-morning", "late-morning", "midday", "afternoon", "golden-hour", "sunset", "civil-twilight", "blue-hour", "night"]:
+        assert phase in atmos_js, phase
+    for pv in ["sunrise", "morning", "sunny", "afternoon", "golden-hour", "sunset", "twilight", "clear-night", "partly-cloudy", "cloudy", "drizzle", "heavy-rain", "thunderstorm", "snow", "fog"]:
+        assert f'data-preview="{pv}"' in settings, pv
+    assert "computeAtmosphereState" in bg_js and "refreshAtmosphere" in bg_js and "getAtmospherePhase" in bg_js
+    assert "buildSeq" in audio_js and "atmosPhase" in audio_js
+    assert "@property --glow" in scenes_css
+
+    node = shutil.which("node")
+    if node:
+        atmos_uri = (STATIC / "js" / "core" / "atmosphere.js").as_uri()
+        audio_uri = (STATIC / "js" / "core" / "audio.js").as_uri()
+        script = f"""
+import {{ computeAtmosphereState }} from {json.dumps(atmos_uri)};
+import {{ normalizeAudioScene }} from {json.dumps(audio_uri)};
+
+// Balanced solar anchors: sunrise 06:00 (360), sunset 18:00 (1080)
+const anchors = {{ sunrise: "2026-12-14T06:00", sunset: "2026-12-14T18:00", cloud_cover_pct: 10 }};
+const times = [
+  ["00:00", "midnight"], ["04:40", "pre-dawn"], ["05:25", "dawn"], ["06:10", "sunrise"],
+  ["07:40", "early-morning"], ["09:36", "late-morning"], ["12:00", "midday"],
+  ["14:38", "afternoon"], ["17:02", "golden-hour"], ["17:55", "sunset"],
+  ["18:24", "civil-twilight"], ["18:54", "blue-hour"], ["19:45", "night"]
+];
+const seen = [];
+for (const [hhmm, expected] of times) {{
+  const dom = (hhmm >= "18:30" || hhmm < "05:45") ? "clear-night" : "sunny";
+  const st = computeAtmosphereState(dom, {{ ...anchors, time: "2026-12-14T" + hhmm }}, "dark");
+  seen.push([expected, st.phaseId]);
+  if (st.phaseId !== expected) throw new Error(`Expected ${{expected}} at ${{hhmm}}, got ${{st.phaseId}}`);
+}}
+
+// Northern summer 04:00-21:00 should remain early-morning at 06:15 when winter 08:30-15:30 is pre-dawn/dawn
+const summer = computeAtmosphereState("sunny", {{ sunrise: "2026-06-21T04:00", sunset: "2026-06-21T21:00", time: "2026-06-21T06:15" }});
+const winter = computeAtmosphereState("clear-night", {{ sunrise: "2026-12-21T08:30", sunset: "2026-12-21T15:30", time: "2026-12-21T06:15" }});
+if (!summer.isDaytime || winter.isDaytime) throw new Error("Failed seasonal/hemisphere sunrise sensitivity");
+
+// Overcast evening must suppress clear sunset rays; dense night cloud cover must hide meteors
+const overcastSunset = computeAtmosphereState("cloudy", {{ sunrise: "2026-12-14T06:00", sunset: "2026-12-14T18:00", time: "2026-12-14T17:55", cloud_cover_pct: 95 }});
+if (overcastSunset.rayStrength > 0.15 || overcastSunset.sunVis > 0.15) throw new Error("Overcast evening leaked bright sun rays");
+const cloudyNight = computeAtmosphereState("partly-cloudy-night", {{ sunrise: "2026-12-14T06:00", sunset: "2026-12-14T18:00", time: "2026-12-14T22:00", cloud_cover_pct: 92 }});
+if (cloudyNight.meteorAllowed || cloudyNight.starVis > 0.15) throw new Error("Dense cloud night should suppress meteors and stars");
+
+// Polar extremes
+const polarDay = computeAtmosphereState("sunny", {{ daylight_hours: 24, is_day: true, time: "2026-06-21T23:50" }});
+const polarNight = computeAtmosphereState("clear-night", {{ daylight_hours: 0, is_day: false, time: "2026-12-21T12:00" }});
+if (polarDay.sunVis <= 0 || polarDay.starVis > 0 || polarNight.sunVis > 0.25) throw new Error("Polar daylight handling failed");
+
+// Audio normalization for phases
+if (normalizeAudioScene("sunny", {{ atmosPhase: "golden-hour" }}) !== "golden-hour") throw new Error("Audio phase golden-hour failed");
+if (normalizeAudioScene("sunny", {{ atmosPhase: "civil-twilight" }}) !== "twilight") throw new Error("Audio phase twilight failed");
+if (normalizeAudioScene("sunny", {{ atmosPhase: "early-morning" }}) !== "morning") throw new Error("Audio phase morning failed");
+console.log("ATMOS_ENGINE_OK", seen.length);
+"""
+        res = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True)
+        assert res.returncode == 0, f"stderr={res.stderr}\nstdout={res.stdout}"
+        assert "ATMOS_ENGINE_OK 13" in res.stdout
+
+
+def test_preview_isolation_day_night_weather_and_iana_clock_sync():
+    bg_js = (STATIC / "js" / "core" / "background.js").read_text(encoding="utf-8")
+    shell_js = (STATIC / "js" / "core" / "shell.js").read_text(encoding="utf-8")
+    store_js = (STATIC / "js" / "core" / "store.js").read_text(encoding="utf-8")
+    # Decorative preview presets must never carry fabricated temperatures that leak into live UI
+    pv_block = bg_js.split("export const PREVIEW_DEFAULTS = {")[1].split("};")[0]
+    assert "temperature_c" not in pv_block
+    assert "pv.details?.isReplay" in shell_js and "Loading weather" in shell_js
+    assert "previewMismatch" in store_js
+
+    node = shutil.which("node")
+    if node:
+        atmos_uri = (STATIC / "js" / "core" / "atmosphere.js").as_uri()
+        format_uri = (STATIC / "js" / "core" / "format.js").as_uri()
+        store_uri = (STATIC / "js" / "core" / "store.js").as_uri()
+        script = f"""
+const ssData = new Map();
+const lsData = new Map();
+const mkStore = (m) => ({{
+  getItem: (k) => (m.has(k) ? m.get(k) : null),
+  setItem: (k, v) => m.set(k, String(v)),
+  removeItem: (k) => m.delete(k),
+  get length() {{ return m.size; }},
+  key: (i) => Array.from(m.keys())[i] ?? null,
+}});
+globalThis.sessionStorage = mkStore(ssData);
+globalThis.localStorage = mkStore(lsData);
+globalThis.window = {{}};
+globalThis.document = {{ documentElement: {{ setAttribute: () => {{}}, removeAttribute: () => {{}} }} }};
+
+const {{ computeAtmosphereState }} = await import({json.dumps(atmos_uri)});
+const {{ localNowIso }} = await import({json.dumps(format_uri)});
+const {{ locKey, setLocation, setPreviewScene, state }} = await import({json.dumps(store_uri)});
+
+// 1. Overcast / rainy / snowy / foggy day vs night must differ sharply in sky luminance
+const nyOvercastMorning = computeAtmosphereState("cloudy", {{ sunrise: "2026-12-14T07:12", sunset: "2026-12-14T16:28", time: "2026-12-14T08:42", cloud_cover_pct: 100 }}, "dark");
+const blrOvercastNight = computeAtmosphereState("cloudy", {{ sunrise: "2026-12-14T06:33", sunset: "2026-12-14T17:55", time: "2026-12-14T22:30", cloud_cover_pct: 100 }}, "dark");
+if (!nyOvercastMorning.isDaytime || blrOvercastNight.isDaytime) throw new Error("Overcast morning/night day flags wrong");
+if (nyOvercastMorning.sky[0][2] <= blrOvercastNight.sky[0][2] + 50) throw new Error("Overcast morning should be much brighter grey-blue than overcast night");
+if (nyOvercastMorning.starVis !== 0 || blrOvercastNight.starVis !== 0) throw new Error("Overcast skies must hide stars");
+
+const rainDay = computeAtmosphereState("rain", {{ sunrise: "2026-12-14T07:12", sunset: "2026-12-14T16:28", time: "2026-12-14T13:00", cloud_cover_pct: 95 }}, "dark");
+const rainNight = computeAtmosphereState("rain", {{ sunrise: "2026-12-14T06:33", sunset: "2026-12-14T17:55", time: "2026-12-14T23:00", cloud_cover_pct: 95 }}, "dark");
+if (rainDay.sky[0][2] <= rainNight.sky[0][2] + 35) throw new Error("Rainy daytime should stay visibly lighter than rainy night");
+
+// 2. IANA timezone formatting gives true local wall clock independent of host TZ and returns null when unresolved
+const nyNow = localNowIso(null, "America/New_York");
+const blrNow = localNowIso(null, "Asia/Kolkata");
+const ktmNow = localNowIso(null, "Asia/Kathmandu");
+const missingNow = localNowIso(null, null);
+if (!nyNow || !blrNow || !ktmNow || nyNow === blrNow || missingNow !== null) {{
+  throw new Error(`Timezone formatting error: ny=${{nyNow}} blr=${{blrNow}} ktm=${{ktmNow}} missing=${{missingNow}}`);
+}}
+
+// 3. Selecting a new city clears any active preview and stale scene cache; silent same-city boot keeps preview
+setLocation({{ name: "Bengaluru", admin1: "Karnataka", country: "India", lat: 12.972, lon: 77.595, timezone: "Asia/Kolkata", source: "default" }});
+setPreviewScene("clear-night", {{ scene: "clear-night" }});
+if (!state.previewScene || !ssData.get("skycast.preview")) throw new Error("Preview failed to arm");
+
+// Same-city page navigation keeps preview
+setLocation({{ name: "Bengaluru", admin1: "Karnataka", country: "India", lat: 12.972, lon: 77.595, timezone: "Asia/Kolkata", source: "default" }}, {{ silent: true }});
+if (!state.previewScene || state.previewScene.scene !== "clear-night") throw new Error("Same-location silent load dropped preview");
+
+// Explicit selection of New York exits preview and invalidates Bengaluru scene cache
+ssData.set("skycast.scene", JSON.stringify({{ coordKey: locKey(state.location), scene: "clear-night" }}));
+setLocation({{ name: "New York", admin1: "New York", country: "United States", lat: 40.713, lon: -74.006, timezone: "America/New_York", source: "search" }});
+if (state.previewScene !== null || ssData.has("skycast.preview") || ssData.has("skycast.scene")) {{
+  throw new Error("Location switch leaked clear-night preview or old city scene cache");
+}}
+
+console.log("STATE_ISOLATION_OK");
+"""
+        res = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True)
+        assert res.returncode == 0, f"stderr={res.stderr}\nstdout={res.stdout}"
+        assert "STATE_ISOLATION_OK" in res.stdout

@@ -3,16 +3,19 @@
      boot(async (loc, ctx) => { ...fetch with ctx.signal, render, ctx.report({ meta, location }) })
    `load` runs on first paint, whenever the place changes, on manual refresh and on the 10-minute auto-refresh. */
 import { api, isAbort } from "./api.js";
-import { DEFAULT_LOCATION, applyMotion, applyTheme, isFavourite, loadStoredLocation, normaliseLocation, on, placeLabel, resolvedTheme,
+import { DEFAULT_LOCATION, applyMotion, applyTheme, isFavourite, loadStoredLocation, locKey, normaliseLocation, on, placeLabel, resolvedTheme,
   setLocation, setPreviewScene, setTheme, setUnits, setWeatherFx, state, storage, toggleFavourite } from "./store.js";
 import { fmtClock, fmtTempUnit, localNowIso, timeAgo } from "./format.js";
 import { $, $$, icons, setBusy, toast } from "./ui.js";
 import { attachSearch } from "./search.js";
 import { GEO_MESSAGES, GeoError, detectLocation } from "./geolocate.js";
-import { PREVIEW_DEFAULTS, initBackground, onLightning, setScene } from "./background.js";
+import { PREVIEW_DEFAULTS, getAtmospherePhase, initBackground, onLightning, refreshAtmosphere, setScene } from "./background.js";
 import { getAudioStatus, onAudioStatus, setAudioOptions, setAudioScene, triggerSampleBurst, triggerThunder, tryAutoResumeAudio, unlockAudio } from "./audio.js";
 
 const REFRESH_MS = 10 * 60 * 1000;
+
+let liveSnap = null;
+let liveLoading = false;
 
 export async function boot(load, { needsLocation = true, providesScene = false } = {}) {
   applyTheme(); applyMotion(); initBackground(); icons();
@@ -25,16 +28,68 @@ export async function boot(load, { needsLocation = true, providesScene = false }
     fresh: $("#loc-fresh"), fav: $("#fav-btn"), bar: $("#locbar"),
     previewPill: $("#preview-pill"), previewLabel: $("#preview-label"), previewExit: $("#preview-exit"),
   };
-  let place = { offset: null, timezone: null, fetchedAt: null, stale: false, fallback: false };
-  let liveAtmosphere = storage.ss.get("skycast.scene", null) || { scene: "sunny", weather: {} };
+
+  /* ---- initial location: resolve BEFORE reading cached atmosphere/preview so no wrong city bleeds in ---- */
+  if (!needsLocation) { els.bar.hidden = true; state.location = loadStoredLocation() || normaliseLocation(DEFAULT_LOCATION); }
+  else {
+    const stored = loadStoredLocation();
+    if (stored) { setLocation(stored, { silent: true }); }
+    else { state.location = normaliseLocation(DEFAULT_LOCATION); }
+  }
+  const initKey = state.location ? locKey(state.location) : null;
+  if (state.previewScene?.coordKey && initKey && state.previewScene.coordKey !== initKey) {
+    setPreviewScene(null);
+  }
+  const rawStoredScene = storage.ss.get("skycast.scene", null);
+  let liveAtmosphere = (rawStoredScene && initKey && rawStoredScene.coordKey === initKey) ? rawStoredScene : null;
+  if (rawStoredScene && initKey && rawStoredScene.coordKey !== initKey) storage.ss.del("skycast.scene");
+  liveSnap = liveAtmosphere;
+  liveLoading = !liveAtmosphere && needsLocation;
+
+  let place = {
+    offset: typeof liveAtmosphere?.location?.utc_offset_seconds === "number" ? liveAtmosphere.location.utc_offset_seconds : null,
+    timezone: liveAtmosphere?.location?.timezone || state.location?.timezone || null,
+    fetchedAt: null, stale: false, fallback: false,
+  };
   let abort = null, seq = 0, lastRun = 0;
 
-  function applyAtmosphere() {
+  function activeTzArgs(locObj = null) {
+    const l = locObj || {};
+    const tzName = l.timezone || place.timezone || state.location?.timezone || null;
+    const offsetS = typeof l.utc_offset_seconds === "number" ? l.utc_offset_seconds : place.offset;
+    return { offsetS, tzName };
+  }
+
+  function enrichSceneDetails(rawDetails = {}, locObj = null, { liveClock = true } = {}) {
+    const l = locObj || state.location || {};
+    const { offsetS, tzName } = activeTzArgs(l);
+    const out = {
+      ...(typeof l.lat === "number" ? { lat: l.lat } : {}),
+      ...(typeof offsetS === "number" ? { utc_offset_seconds: offsetS } : {}),
+      ...(tzName ? { timezone: tzName } : {}),
+      ...rawDetails,
+    };
+    if (liveClock && !out.frozenTime && !Number.isFinite(out.simulatedMinutes)) {
+      const iso = localNowIso(offsetS, tzName);
+      if (iso) out.time = iso;
+    }
+    return out;
+  }
+
+  function applyAtmosphere({ smooth = false } = {}) {
+    const activeKey = state.location ? locKey(state.location) : null;
     const pv = state.previewScene;
     if (pv?.scene) {
-      const simDetails = pv.details || PREVIEW_DEFAULTS[pv.scene] || {};
-      setScene(pv.scene, simDetails);
-      setAudioScene(pv.scene, simDetails);
+      if (pv.coordKey && activeKey && pv.coordKey !== activeKey) {
+        setPreviewScene(null);
+        return;
+      }
+      const base = PREVIEW_DEFAULTS[pv.scene] || {};
+      const merged = pv.details ? { ...base, ...pv.details } : base;
+      const simDetails = pv.details?.isReplay ? merged : enrichSceneDetails(merged, state.location, { liveClock: true });
+      if (smooth) refreshAtmosphere(simDetails);
+      else setScene(pv.scene, simDetails);
+      setAudioScene(pv.scene, { ...simDetails, atmosPhase: getAtmospherePhase() });
       if (els.previewPill) {
         els.previewPill.hidden = false;
         if (els.previewLabel) els.previewLabel.textContent = `Simulated preview: ${pv.scene.replace(/-/g, " ")}`;
@@ -42,10 +97,23 @@ export async function boot(load, { needsLocation = true, providesScene = false }
       return;
     }
     if (els.previewPill) els.previewPill.hidden = true;
-    const s = liveAtmosphere?.scene || "sunny";
-    const w = liveAtmosphere?.weather || {};
-    setScene(s, w);
-    setAudioScene(s, w);
+    const matched = liveAtmosphere && (!activeKey || liveAtmosphere.coordKey === activeKey);
+    if (!matched) {
+      const { offsetS, tzName } = activeTzArgs(state.location);
+      const nowIso = localNowIso(offsetS, tzName);
+      const h = nowIso ? Number(nowIso.slice(11, 13)) : null;
+      const inferredDay = h !== null ? (h >= 6 && h < 18) : true;
+      const neutralScene = inferredDay ? "cloudy" : "clear-night";
+      const neutralDetails = enrichSceneDetails({ cloud_cover_pct: 48, is_day: inferredDay }, state.location, { liveClock: true });
+      setScene(neutralScene, neutralDetails);
+      setAudioScene(neutralScene, { ...neutralDetails, atmosPhase: getAtmospherePhase() });
+      return;
+    }
+    const s = liveAtmosphere.scene || "sunny";
+    const w = enrichSceneDetails(liveAtmosphere.weather || {}, liveAtmosphere.location || state.location, { liveClock: true });
+    if (smooth) refreshAtmosphere(w);
+    else setScene(s, w);
+    setAudioScene(s, { ...w, atmosPhase: getAtmospherePhase() });
   }
 
   onLightning(() => triggerThunder());
@@ -58,7 +126,7 @@ export async function boot(load, { needsLocation = true, providesScene = false }
       toast("Returned to live weather atmosphere.", "info", 2500);
     });
   }
-  on("preview", applyAtmosphere);
+  on("preview", () => { applyAtmosphere(); syncImmersiveOverlayData(); });
   on("weatherfx", (fx) => {
     setAudioOptions({
       enabled: !!fx.soundEnabled,
@@ -86,8 +154,10 @@ export async function boot(load, { needsLocation = true, providesScene = false }
     els.fav.title = els.fav.getAttribute("aria-label");
   }
   function paintClock() {
-    if (place.offset === null) { els.time.textContent = ""; return; }
-    els.time.textContent = `Local time ${fmtClock(localNowIso(place.offset))}`;
+    const { offsetS, tzName } = activeTzArgs();
+    const nowIso = localNowIso(offsetS, tzName);
+    if (!nowIso) { els.time.textContent = ""; return; }
+    els.time.textContent = `Local time ${fmtClock(nowIso)}`;
   }
   function paintFresh() {
     if (!place.fetchedAt) { els.fresh.hidden = true; return; }
@@ -101,47 +171,112 @@ export async function boot(load, { needsLocation = true, providesScene = false }
     const f = $("#footer-updated");
     if (f) f.textContent = `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(place.fetchedAt))}${place.stale ? " (cached copy)" : place.fallback ? " (MET Norway fallback)" : ""}`;
   }
-  const locKey = (l) => (l && typeof l.lat === "number" && typeof l.lon === "number") ? `${l.lat.toFixed(2)},${l.lon.toFixed(2)}` : "";
-  const ctx = {
-    signal: null, force: false,
-    /** Pages call this with the API payload's `meta`, `location`, `scene`, and optional `weather` objects. */
-    report({ meta, location, scene, weather } = {}) {
-      if (location) { place.offset = location.utc_offset_seconds ?? place.offset; place.timezone = location.timezone || place.timezone; els.tz.textContent = place.timezone ? place.timezone.replace(/_/g, " ") : ""; paintClock(); }
-      if (meta && meta.fetched_at) { place.fetchedAt = meta.fetched_at; place.stale = !!meta.stale; place.fallback = !!meta.fallback; paintFresh(); }
-      if (scene) {
-        liveAtmosphere = { scene, weather: weather || {}, location: location || state.location, coordKey: locKey(state.location), fetchedAtMs: Date.now() };
-        storage.ss.set("skycast.scene", liveAtmosphere);
-        applyAtmosphere();
-        syncImmersiveOverlayData();
-      }
-    },
-  };
-  setInterval(() => { paintClock(); paintFresh(); }, 30000);
+
+  function makeRunCtx(mine, runKey, signal, force) {
+    const isCurrent = () => mine === seq && !!state.location && locKey(state.location) === runKey;
+    return {
+      signal,
+      force,
+      coordKey: runKey,
+      isCurrent,
+      retry: () => run({ force: true }),
+      /** Pages call this with the API payload's `meta`, `location`, `scene`, and optional `weather` objects. */
+      report({ meta, location, scene, weather } = {}) {
+        if (!isCurrent()) return;
+        if (location) {
+          place.offset = typeof location.utc_offset_seconds === "number" ? location.utc_offset_seconds : place.offset;
+          place.timezone = location.timezone || place.timezone;
+          els.tz.textContent = place.timezone ? place.timezone.replace(/_/g, " ") : "";
+          if (location.timezone && state.location && locKey(state.location) === runKey && state.location.timezone !== location.timezone) {
+            state.location = { ...state.location, timezone: location.timezone };
+            storage.ss.set("skycast.session_loc", state.location);
+          }
+          paintClock();
+        }
+        if (meta && meta.fetched_at) { place.fetchedAt = meta.fetched_at; place.stale = !!meta.stale; place.fallback = !!meta.fallback; paintFresh(); }
+        if (scene) {
+          const snapLoc = {
+            ...(location || {}),
+            timezone: location?.timezone || place.timezone || state.location?.timezone || null,
+            utc_offset_seconds: typeof location?.utc_offset_seconds === "number" ? location.utc_offset_seconds : place.offset,
+          };
+          liveAtmosphere = { scene, weather: weather || {}, location: snapLoc, coordKey: runKey, fetchedAtMs: Date.now() };
+          liveSnap = liveAtmosphere;
+          liveLoading = false;
+          storage.ss.set("skycast.scene", liveAtmosphere);
+          applyAtmosphere();
+          syncImmersiveOverlayData();
+        } else if (location) {
+          syncImmersiveOverlayData();
+        }
+      },
+    };
+  }
+  const idleCtx = { signal: null, force: false, coordKey: initKey, isCurrent: () => true, retry: () => run({ force: true }), report: () => {} };
+  setInterval(() => {
+    paintClock();
+    paintFresh();
+    if (!state.previewScene && document.visibilityState === "visible") applyAtmosphere({ smooth: true });
+  }, 30000);
 
   /* ---- run / refresh ---- */
   async function run({ force = false } = {}) {
+    const loc = state.location || normaliseLocation(DEFAULT_LOCATION);
+    const runKey = locKey(loc);
     if (!needsLocation) {
-      try { await load(null, { ...ctx, signal: null, force }); } catch (e) { console.error(e); }
-      if (!state.previewScene && state.location) quietScene(state.location, null, seq);
+      const mine = seq;
+      const runCtx = makeRunCtx(mine, runKey, null, force);
+      try { await load(null, runCtx); } catch (e) { console.error(e); }
+      if (!state.previewScene && state.location) quietScene(state.location, null, mine, runKey);
       return;
     }
-    if (abort) abort.abort(); abort = new AbortController(); const mine = ++seq;
-    place = { offset: null, timezone: null, fetchedAt: null, stale: false, fallback: false }; paintLocation(); paintClock(); paintFresh(); els.tz.textContent = "";
-    ctx.signal = abort.signal; ctx.force = force; lastRun = Date.now();
-    const loc = state.location;
-    try { await load(loc, ctx); }
+    if (abort) abort.abort();
+    abort = new AbortController();
+    const mine = ++seq;
+    const sameLive = liveAtmosphere && liveAtmosphere.coordKey === runKey;
+    if (!sameLive) {
+      liveAtmosphere = null;
+      liveSnap = null;
+      liveLoading = true;
+    }
+    place = {
+      offset: sameLive && typeof liveAtmosphere?.location?.utc_offset_seconds === "number" ? liveAtmosphere.location.utc_offset_seconds : null,
+      timezone: loc.timezone || (sameLive ? liveAtmosphere?.location?.timezone : null) || null,
+      fetchedAt: null, stale: false, fallback: false,
+    };
+    paintLocation(); paintClock(); paintFresh();
+    els.tz.textContent = place.timezone ? place.timezone.replace(/_/g, " ") : "";
+    applyAtmosphere();
+    syncImmersiveOverlayData();
+
+    const runCtx = makeRunCtx(mine, runKey, abort.signal, force);
+    lastRun = Date.now();
+    try { await load(loc, runCtx); }
     catch (e) { if (!isAbort(e)) { console.error(e); toast("Something went wrong while loading this page.", "error"); } }
-    if (mine === seq && !providesScene) quietScene(loc, abort.signal, mine);
+    if (mine === seq && !providesScene && locKey(state.location) === runKey) quietScene(loc, abort.signal, mine, runKey);
   }
-  async function quietScene(loc, signal, mine) {
-    if (liveAtmosphere?.coordKey === locKey(loc) && liveAtmosphere?.fetchedAtMs && (Date.now() - liveAtmosphere.fetchedAtMs < REFRESH_MS)) {
+  async function quietScene(loc, signal, mine, runKey = locKey(loc)) {
+    if (loc && typeof loc.lat === "number" && liveAtmosphere?.coordKey === runKey && liveAtmosphere?.fetchedAtMs && (Date.now() - liveAtmosphere.fetchedAtMs < REFRESH_MS)) {
       return;  // reuse recent same-location scene from sessionStorage instead of firing an extra weather API call
     }
     try {
       const d = await api("/api/weather/current", { params: { lat: loc.lat, lon: loc.lon, tz: loc.timezone || undefined }, signal });
-      if (mine !== seq) return;
+      if (mine !== seq || !state.location || locKey(state.location) !== runKey) return;
       if (d?.scene) {
-        liveAtmosphere = { scene: d.scene, weather: d.current || {}, location: d.location || loc, coordKey: locKey(loc), fetchedAtMs: Date.now() };
+        const snapLoc = {
+          ...(d.location || {}),
+          timezone: d.location?.timezone || loc.timezone || null,
+          utc_offset_seconds: typeof d.location?.utc_offset_seconds === "number" ? d.location.utc_offset_seconds : null,
+        };
+        if (snapLoc.timezone && state.location.timezone !== snapLoc.timezone) {
+          state.location = { ...state.location, timezone: snapLoc.timezone };
+          storage.ss.set("skycast.session_loc", state.location);
+        }
+        place.offset = snapLoc.utc_offset_seconds ?? place.offset;
+        place.timezone = snapLoc.timezone || place.timezone;
+        liveAtmosphere = { scene: d.scene, weather: d.current || {}, location: snapLoc, coordKey: runKey, fetchedAtMs: Date.now() };
+        liveSnap = liveAtmosphere;
+        liveLoading = false;
         storage.ss.set("skycast.scene", liveAtmosphere);
         applyAtmosphere();
         syncImmersiveOverlayData();
@@ -149,20 +284,29 @@ export async function boot(load, { needsLocation = true, providesScene = false }
     } catch { /* the scene is cosmetic */ }
   }
 
-  ctx.retry = () => run({ force: true });
-
-  /* ---- initial location: always default new sessions to Bengaluru without requesting geolocation ---- */
-  if (!needsLocation) { els.bar.hidden = true; state.location = loadStoredLocation() || normaliseLocation(DEFAULT_LOCATION); }
-  else {
-    const stored = loadStoredLocation();
-    if (stored) { setLocation(stored, { silent: true }); }
-    else { state.location = normaliseLocation(DEFAULT_LOCATION); }
-  }
+  /* ---- initial paint ---- */
   paintLocation();
+  paintClock();
+  els.tz.textContent = place.timezone ? place.timezone.replace(/_/g, " ") : "";
 
   /* ---- controls ---- */
   attachSearch({ input: $("#global-search"), list: $("#global-suggest"), clear: $("#search-clear"), onSelect: (l) => setLocation(l) });
-  on("location", (l) => { paintLocation(); if (needsLocation) run(); else toast(`Location set to ${placeLabel(l)}.`, "ok", 3000); });
+  on("location", (l) => {
+    const newKey = locKey(l);
+    if (liveAtmosphere && liveAtmosphere.coordKey !== newKey) {
+      liveAtmosphere = null;
+      liveSnap = null;
+      liveLoading = true;
+    }
+    paintLocation();
+    applyAtmosphere();
+    syncImmersiveOverlayData();
+    if (needsLocation) run();
+    else {
+      toast(`Location set to ${placeLabel(l)}.`, "ok", 3000);
+      if (!state.previewScene) quietScene(l, null, ++seq, newKey);
+    }
+  });
   on("favourites", paintLocation);
   els.fav.addEventListener("click", () => { const on_ = toggleFavourite(state.location); toast(on_ ? "Saved to favourites." : "Removed from favourites.", "info", 2500); paintLocation(); });
 
@@ -208,7 +352,7 @@ export async function boot(load, { needsLocation = true, providesScene = false }
   document.addEventListener("visibilitychange", () => { if (needsLocation && state.autoRefresh && document.visibilityState === "visible" && Date.now() - lastRun > REFRESH_MS) run({ force: true }); });
 
   await run();
-  return { run, ctx };
+  return { run, ctx: idleCtx };
 }
 
 function syncUnitButtons() {
@@ -396,8 +540,8 @@ function setupAudioControls() {
     if (!testBtn) return;
     const s = getAudioStatus();
     if (s.sceneKey === "thunderstorm" || s.sceneKey === "heavy-rain" || s.sceneKey === "rain" || s.sceneKey === "drizzle") testBtn.textContent = "Trigger loud thunder";
-    else if (s.sceneKey === "sunny" || s.sceneKey === "sunrise" || s.sceneKey === "partly-cloudy") testBtn.textContent = "Play bird chirp";
-    else if (s.sceneKey === "clear-night" || s.sceneKey === "partly-cloudy-night" || s.sceneKey === "sunset") testBtn.textContent = "Play night crickets";
+    else if (s.sceneKey === "sunny" || s.sceneKey === "sunrise" || s.sceneKey === "morning" || s.sceneKey === "afternoon" || s.sceneKey === "partly-cloudy") testBtn.textContent = "Play bird chirp";
+    else if (s.sceneKey === "clear-night" || s.sceneKey === "partly-cloudy-night" || s.sceneKey === "sunset" || s.sceneKey === "twilight" || s.sceneKey === "golden-hour") testBtn.textContent = "Play night crickets";
     else testBtn.textContent = "Play thunder / test burst";
   };
 
@@ -433,21 +577,59 @@ function setupIntelTree() {
   });
 }
 
+const BG_INERT_SELECTORS = [".app", ".skip-link", "#toasts", "#geo-help-modal"];
 let immTimer = null;
+let immReturnFocusEl = null;
+let immSavedScroll = null;
+
+function setBackgroundUiInert(locked) {
+  BG_INERT_SELECTORS.forEach((sel) => {
+    const el = $(sel);
+    if (!el) return;
+    el.inert = locked;
+    if (locked) el.setAttribute("aria-hidden", "true");
+    else el.removeAttribute("aria-hidden");
+  });
+}
+
 export function syncImmersiveOverlayData() {
   const stage = $("#immersive-stage");
   if (!stage || stage.hidden) return;
-  const cached = storage.ss.get("skycast.scene", null);
-  const w = cached?.weather || {};
-  const loc = { ...(state.location || {}), ...(cached?.location || {}) };
+  const loc = state.location;
+  const activeKey = loc ? locKey(loc) : null;
+  const storedScene = storage.ss.get("skycast.scene", null);
+  const activeSnap = (liveSnap && (!activeKey || liveSnap.coordKey === activeKey))
+    ? liveSnap
+    : (storedScene && (!activeKey || storedScene.coordKey === activeKey) ? storedScene : null);
+  const pv = state.previewScene;
+  const isReplay = !!(pv?.details?.isReplay);
+  const w = activeSnap?.weather || {};
+  const snapLoc = activeSnap?.location || {};
+  const tzName = snapLoc.timezone || loc?.timezone || null;
+  const offsetS = typeof snapLoc.utc_offset_seconds === "number" ? snapLoc.utc_offset_seconds : null;
+
   const pEl = $("#imm-place");
   const tEl = $("#imm-temp");
   const cEl = $("#imm-cond");
   const tmEl = $("#imm-time");
-  if (pEl) pEl.textContent = loc.name ? placeLabel(loc) : (state.location ? placeLabel(state.location) : "Selected location");
-  if (tEl) tEl.textContent = typeof w.temperature_c === "number" ? fmtTempUnit(w.temperature_c, 0) : "—";
-  if (cEl) cEl.textContent = w.weather?.description || (state.previewScene?.scene ? `Preview: ${state.previewScene.scene.replace(/-/g, " ")}` : "Live atmosphere");
-  if (tmEl) tmEl.textContent = `Local time ${fmtClock(localNowIso(loc.utc_offset_seconds ?? 0))}`;
+  if (pEl) pEl.textContent = loc ? placeLabel(loc) : "Selected location";
+
+  if (isReplay) {
+    const rd = pv.details;
+    if (tEl) tEl.textContent = typeof rd.temperature_c === "number" ? fmtTempUnit(rd.temperature_c, 0) : "—";
+    if (cEl) cEl.textContent = `Forecast preview: ${rd.weather?.description || rd.description || pv.scene}`;
+    if (tmEl) tmEl.textContent = rd.time ? `Preview time ${fmtClock(rd.time)}` : "Preview timeline";
+  } else if (!activeSnap || (liveLoading && activeSnap.coordKey !== activeKey)) {
+    if (tEl) tEl.textContent = "…";
+    if (cEl) cEl.textContent = "Loading weather…";
+    const nowIso = localNowIso(offsetS, tzName);
+    if (tmEl) tmEl.textContent = nowIso ? `Local time ${fmtClock(nowIso)}` : "Local time —";
+  } else {
+    if (tEl) tEl.textContent = typeof w.temperature_c === "number" ? fmtTempUnit(w.temperature_c, 0) : "Unavailable";
+    if (cEl) cEl.textContent = w.weather?.description || "Live atmosphere";
+    const nowIso = localNowIso(offsetS, tzName);
+    if (tmEl) tmEl.textContent = nowIso ? `Local time ${fmtClock(nowIso)}` : "Local time —";
+  }
   syncImmersiveSoundBtn();
 }
 
@@ -461,26 +643,64 @@ function syncImmersiveSoundBtn() {
   btn.setAttribute("aria-label", audible ? "Mute weather sound" : "Enable weather sound");
 }
 
+function isFocusableRestoreTarget(el) {
+  if (!el || !el.isConnected || el.disabled) return false;
+  if (el.closest("[hidden], [inert], [aria-hidden='true']")) return false;
+  try { return getComputedStyle(el).visibility !== "hidden"; } catch { return true; }
+}
+
 export function openImmersiveOverlay() {
   const stage = $("#immersive-stage");
   if (!stage) return;
   if (stage.parentElement !== document.body) document.body.appendChild(stage);
+  const alreadyOpen = document.body.classList.contains("immersive-open") && !stage.hidden;
+  if (!alreadyOpen) {
+    immSavedScroll = { x: window.scrollX, y: window.scrollY };
+    immReturnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : $("#header-fullscreen-btn");
+  }
+
+  // Close transient menus/drawers/modals so exit returns to a clean interface.
+  document.documentElement.removeAttribute("data-nav");
+  $("#menu-btn")?.setAttribute("aria-expanded", "false");
+  const sp = $("#sound-pop");
+  if (sp && !sp.hidden) { sp.hidden = true; $("#sound-btn")?.setAttribute("aria-expanded", "false"); }
+  $$(".suggest").forEach((el) => { el.hidden = true; });
+  $$('[role="combobox"]').forEach((cb) => cb.setAttribute("aria-expanded", "false"));
+  closeGeoHelpModal();
+
   stage.hidden = false;
   document.body.classList.add("immersive-open");
+  setBackgroundUiInert(true);
+  $("#header-fullscreen-btn")?.setAttribute("aria-expanded", "true");
   syncImmersiveOverlayData();
   if (!immTimer) immTimer = setInterval(syncImmersiveOverlayData, 15000);
-  $("#imm-exit-btn")?.focus();
+  $("#imm-exit-btn")?.focus({ preventScroll: true });
 }
 
 export function closeImmersiveOverlay() {
   const stage = $("#immersive-stage");
-  if (!stage || stage.hidden) return;
+  if (!stage) return;
+  const wasOpen = !stage.hidden || document.body.classList.contains("immersive-open");
   stage.hidden = true;
   document.body.classList.remove("immersive-open");
+  setBackgroundUiInert(false);
+  $("#header-fullscreen-btn")?.setAttribute("aria-expanded", "false");
   if (immTimer) { clearInterval(immTimer); immTimer = null; }
+  if (!wasOpen) return;
+
+  const scroll = immSavedScroll;
+  immSavedScroll = null;
+  const fallback = $("#launch-immersive-page-btn") || $("#header-fullscreen-btn");
+  const target = isFocusableRestoreTarget(immReturnFocusEl) ? immReturnFocusEl : (isFocusableRestoreTarget(fallback) ? fallback : null);
+  immReturnFocusEl = null;
+
+  if (scroll) window.scrollTo(scroll.x, scroll.y);
+  target?.focus?.({ preventScroll: true });
+  if (scroll) requestAnimationFrame(() => window.scrollTo(scroll.x, scroll.y));
 }
 
 function setupImmersiveOverlay() {
+  $("#header-fullscreen-btn")?.setAttribute("aria-expanded", "false");
   $("#header-fullscreen-btn")?.addEventListener("click", openImmersiveOverlay);
   $("#imm-exit-btn")?.addEventListener("click", closeImmersiveOverlay);
   $("#imm-sound-btn")?.addEventListener("click", async () => {
@@ -497,7 +717,28 @@ function setupImmersiveOverlay() {
     syncImmersiveSoundBtn();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeImmersiveOverlay();
+    const stage = $("#immersive-stage");
+    if (!stage || stage.hidden) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeImmersiveOverlay();
+      return;
+    }
+    if (e.key === "Tab") {
+      const focusables = [$("#imm-sound-btn"), $("#imm-exit-btn")].filter((el) => el && !el.hidden && !el.disabled);
+      if (!focusables.length) return;
+      const first = focusables[0], last = focusables[focusables.length - 1];
+      if (!stage.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+    }
   });
   on("units", syncImmersiveOverlayData);
   onAudioStatus(syncImmersiveSoundBtn);
